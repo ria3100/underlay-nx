@@ -186,6 +186,8 @@ in
       services.displayManager.gdm.enable = true;
       # GNOME's own small set, as the Arch guest installs it, not every app.
       services.gnome.core-apps.enable = false;
+      # No welcome tour at the first login, as in the Arch guest.
+      environment.gnome.excludePackages = [ pkgs.gnome-tour ];
       environment.systemPackages = with pkgs; [ gnome-console nautilus gnome-text-editor gnome-backgrounds ];
       # guest/underlay-guest/desktop/gnome/00-underlay, as the system's.
       programs.dconf.profiles.user.databases = [{
