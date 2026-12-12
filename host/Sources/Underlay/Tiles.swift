@@ -9,8 +9,8 @@ import IOSurface
 import QuartzCore
 
 final class Tiles {
-    /// Tile side, in scanout pixels.
-    static let side = 256
+    /// Tile side, in scanout pixels, for the current size (see `side(for:)`).
+    private var side = 256
 
     /// The view's layer's first sublayer, scanout pixels from the top left,
     /// scaled to fit the view.
@@ -32,6 +32,24 @@ final class Tiles {
         layer.actions = Tiles.still
     }
 
+    /// The smallest side from 256 up, in steps of 64, that keeps the
+    /// surface memory the tiles reference within half the Mac's memory.
+    /// WindowServer counts the whole surface for each tile that shows part
+    /// of it, and draws none of a window whose layers reference more than
+    /// the Mac has: with 256-pixel tiles, a 6400x3600 scanout (375 tiles,
+    /// 32.2 GiB) left the window transparent on a 32 GB Mac.
+    static func side(for size: CGSize) -> Int {
+        let width = Int(size.width), height = Int(size.height)
+        let budget = Int(ProcessInfo.processInfo.physicalMemory / 2)
+        let surface = width * height * 4
+        var side = 256
+        while side < max(width, height),
+              ((width + side - 1) / side) * ((height + side - 1) / side) * surface > budget {
+            side += 64
+        }
+        return side
+    }
+
     /// No implicit animation of any change.
     private static let still: [String: CAAction] = [
         "contents": NSNull(), "contentsRect": NSNull(), "bounds": NSNull(), "position": NSNull(),
@@ -45,14 +63,15 @@ final class Tiles {
             let new = CGSize(width: width, height: height)
             if new != size {
                 size = new
+                side = Tiles.side(for: new)
                 tiles.forEach { $0.removeFromSuperlayer() }
                 tiles = []
-                columns = (width + Tiles.side - 1) / Tiles.side
-                let rows = (height + Tiles.side - 1) / Tiles.side
+                columns = (width + side - 1) / side
+                let rows = (height + side - 1) / side
                 for r in 0..<rows {
                     for c in 0..<columns {
-                        let x = c * Tiles.side, y = r * Tiles.side
-                        let w = min(Tiles.side, width - x), h = min(Tiles.side, height - y)
+                        let x = c * side, y = r * side
+                        let w = min(side, width - x), h = min(side, height - y)
                         let t = CALayer()
                         t.actions = Tiles.still
                         t.isOpaque = true
@@ -93,8 +112,8 @@ final class Tiles {
             }
             if let a = anchor, a == index { anchor = nil }
             let rows = tiles.count / columns
-            let c0 = max(0, Int(damage.minX) / Tiles.side), c1 = min(columns - 1, (Int(damage.maxX) - 1) / Tiles.side)
-            let r0 = max(0, Int(damage.minY) / Tiles.side), r1 = min(rows - 1, (Int(damage.maxY) - 1) / Tiles.side)
+            let c0 = max(0, Int(damage.minX) / side), c1 = min(columns - 1, (Int(damage.maxX) - 1) / side)
+            let r0 = max(0, Int(damage.minY) / side), r1 = min(rows - 1, (Int(damage.maxY) - 1) / side)
             if !damage.isEmpty, c0 <= c1, r0 <= r1 {
                 for r in r0...r1 {
                     for c in c0...c1 { set(r * columns + c) }
