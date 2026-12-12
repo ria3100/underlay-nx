@@ -356,7 +356,7 @@ private struct Welcome: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Mark(size: 112)
+            Mark(size: 112, distro: model.distro)
             Text(Product.name).font(.system(size: 28, weight: .semibold)).padding(.top, 18)
             Text("Linux on your Mac, full screen,\nas if it were installed on it.")
                 .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(3)
@@ -611,7 +611,7 @@ private struct SetUp: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Mark(size: 72)
+            Mark(size: 72, distro: model.distro)
             Text("Setting up Linux").font(.system(size: 20, weight: .semibold)).padding(.top, 16)
             if let failure = model.failure {
                 Text("Linux could not be set up: \(failure)").font(.system(size: 13)).foregroundStyle(.red)

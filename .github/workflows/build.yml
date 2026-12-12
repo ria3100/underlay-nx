@@ -1,18 +1,14 @@
-# Builds Underlay.dmg from the repository alone: the kernel, the guest
-# packages and the image builder on Linux, then the libraries, underlayd
-# and the app on the oldest macOS the app runs on. Nothing in the result
-# comes from anyone's own machine.
-#
-# Run by hand it leaves the image as an artifact of the run. A pushed tag
-# v<version> also gets a draft release with the image attached; publishing
-# the draft is left to a person.
+# Builds Underlay-NX.dmg from the repository alone, with Arch Linux ARM's
+# image builder only: the kernel, the guest packages and the builder on
+# Linux, then the libraries, underlayd and the app on the oldest macOS the
+# app runs on. NixOS's builder and its cache are built in a NixOS guest and
+# released from there (dist/release.sh), so this runs only by hand, and
+# leaves the image as an artifact of the run.
 name: build
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
 permissions:
-  contents: write
+  contents: read
 jobs:
   # Two or three hours when the kernel's recipe changed, and seconds when it
   # did not: the package is kept under a key made of guest/kernel.
@@ -143,13 +139,13 @@ jobs:
           zstd -dc dist/shaders.tar.zst | tar -x -C target/shaders --strip-components 1
           dist/bundle.sh -k target/guest/Image -b target/guest/builder.img -p target/guest/pkgs -s target/shaders
           dist/dmg.sh
-          shasum -a 256 target/Underlay.dmg
+          shasum -a 256 target/Underlay-NX.dmg
       - name: Nothing in it needs this machine or a newer macOS
         run: |
-          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/target/mnt" target/Underlay.dmg
-          cd target/mnt/Underlay.app/Contents
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/target/mnt" target/Underlay-NX.dmg
+          cd "target/mnt/Underlay NX.app/Contents"
           fail=0
-          for f in Frameworks/*.dylib Helpers/* MacOS/Underlay; do
+          for f in Frameworks/*.dylib Helpers/* "MacOS/Underlay NX"; do
             [ -L "$f" ] && continue
             min=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit}')
             echo "$f needs macOS $min"
@@ -159,21 +155,13 @@ jobs:
             python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$lib" || { echo "FAIL $lib"; fail=1; }
           done
           Helpers/underlayd --version
-          if strings - Helpers/underlayd Helpers/underlay MacOS/Underlay | grep -n "$GITHUB_WORKSPACE/target/vendor/prefix/share"; then
+          if strings - Helpers/underlayd Helpers/underlay-nx "MacOS/Underlay NX" | grep -n "$GITHUB_WORKSPACE/target/vendor/prefix/share"; then
             echo "note: the build tree's driver path is in a binary; the app passes its own"
           fi
           cd "$GITHUB_WORKSPACE" && hdiutil detach target/mnt
           exit $fail
       - uses: actions/upload-artifact@v7
         with:
-          name: Underlay
-          path: target/Underlay.dmg
+          name: Underlay-NX
+          path: target/Underlay-NX.dmg
           retention-days: 30
-      - name: Draft release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "the tag is $GITHUB_REF_NAME and Cargo.toml says $version"; exit 1; }
-          dist/release.sh -d

@@ -2,7 +2,11 @@
 // above, with a white Apple logo standing in front of its foot; Linux, on
 // a Mac. No plate behind it: the shape is the icon.
 //
-//   swift dist/icon/icon.swift LOGO.svg OUT.iconset
+//   swift dist/icon/icon.swift LOGO.svg OUT.iconset [LIGHT.svg]
+//
+// With LIGHT.svg the logo is NixOS's, in its two blues: LOGO.svg the dark
+// lambdas, LIGHT.svg the light ones (nixos-logo-*.svg, drawn flat from
+// the snowflake in nixpkgs' nixos-icons, CC-BY 4.0).
 //
 // dist/bundle.sh runs it and iconutil makes the .icns. The logo is the
 // one Arch ships in its filesystem package (/usr/share/pixmaps), without
@@ -12,7 +16,7 @@
 import AppKit
 
 let args = CommandLine.arguments
-guard args.count == 3 else { fatalError("usage: icon.swift LOGO.svg OUT.iconset") }
+guard args.count == 3 || args.count == 4 else { fatalError("usage: icon.swift LOGO.svg OUT.iconset [LIGHT.svg]") }
 let S: CGFloat = 1024
 let cs = CGColorSpace(name: CGColorSpace.sRGB)!
 func rgb(_ h: UInt32, _ a: CGFloat = 1) -> CGColor {
@@ -75,9 +79,20 @@ func solid(_ c: CGContext, _ m: CGImage, _ r: CGRect, face: [UInt32], side: [UIn
 
 
 let c = bitmap(S, S)
-guard let logo = NSImage(contentsOfFile: args[1]) else { fatalError("cannot read \(args[1])") }
-solid(c, mask(logo, 900), CGRect(x: 62, y: 96, width: 900, height: 900),
-      face: [0x4CC4FA, 0x1793D1, 0x0F7FBD], side: [0x0E6FA8, 0x084A75], depth: 34, rim: 9, shadow: 0.42)
+func image(_ path: String) -> NSImage {
+    guard let i = NSImage(contentsOfFile: path) else { fatalError("cannot read \(path)") }
+    return i
+}
+let logoPlace = CGRect(x: 62, y: 96, width: 900, height: 900)
+if args.count == 4 {
+    solid(c, mask(image(args[1]), 900), logoPlace,
+          face: [0x7A9DE3, 0x5277C3, 0x4465AE], side: [0x3E5C9E, 0x2A4073], depth: 34, rim: 9, shadow: 0.42)
+    solid(c, mask(image(args[3]), 900), logoPlace,
+          face: [0xB2DAF6, 0x7EBAE4, 0x67A4D2], side: [0x5A90BE, 0x3B6A92], depth: 34, rim: 9, shadow: 0.42)
+} else {
+    solid(c, mask(image(args[1]), 900), logoPlace,
+          face: [0x4CC4FA, 0x1793D1, 0x0F7FBD], side: [0x0E6FA8, 0x084A75], depth: 34, rim: 9, shadow: 0.42)
+}
 let symbol = NSImage(systemSymbolName: "apple.logo", accessibilityDescription: nil)!
     .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 300, weight: .regular))!
 let place = CGRect(x: 560, y: 60, width: 420, height: 420)

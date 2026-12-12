@@ -30,11 +30,11 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 - Arch 用の `guest/` は残す。upstream 追従時の衝突を減らすため、既存ファイルへの変更は最小限・局所的にする。
 
 ### 2.2 ディスクイメージの作り方（Arch 版と同じく、初回起動時にビルダー VM で作る）
-- アプリには完成イメージを入れない。Arch 版と同じく **ビルダー（カーネル + initramfs + スクリプト）を同梱し、初回に一時 VM でディスクを組み立てる**。結果は `base-nixos.img` として保持し、2台目以降は APFS クローンにする。Arch 版と同じく、30日を過ぎたら次のマシン作成時に最新のシステムで作り直す。
+- アプリには完成イメージを入れない。Arch 版と同じく **ビルダー（カーネル + initramfs + スクリプト）を同梱し、初回に一時 VM でディスクを組み立てる**。結果は `base-nixos.img` として保持し、2台目以降は APFS クローンにする。アプリ同梱のマニフェストが `base-nixos.img` より新しければ（アプリを更新したら）、次のマシン作成時に作り直す。同じマニフェストからは同じシステムができるため、Arch 版の 30 日ごとの作り直しは行わない。
 - ビルダーの initramfs は Nix で作り、通常の（動的リンクの）`pkgs.nix` とそのクロージャ、`sfdisk`・`mkfs`・CA 証明書などインストールに必要な道具を入れる。
 - NixOS 用ビルダー (`nix/image/build-image.sh`) の処理:
   1. Arch 版と同じ GPT（ESP 512MiB + arm64 discoverable root `B921B045-…`, ext4）を `sfdisk` で作る。ファイルシステムのラベルは `ESP` / `root`
-  2. GitHub Releases の固定 URL から最新のマニフェスト `nixos-manifest.tar`（toplevel のストアパス、underlay flake のソースのストアパス、`flake.lock`、substituter と公開鍵を書いた `nix.conf`）を取得する。取得できなければアプリ内蔵のマニフェストを使う
+  2. アプリ同梱のマニフェスト `manifest.tar`（toplevel のストアパス、underlay flake のソースのストアパス、`flake.lock`、substituter と公開鍵を書いた `nix.conf`）を使う。ネットから新しいマニフェストは取得しない。cache.nixos.org に無いパスは同梱キャッシュにしか無く、同梱キャッシュはアプリと同じマニフェストのものだけを持つため
   3. `nix-store --realise <toplevel> --store /mnt --max-jobs 0` にマニフェストの substituter（`cache.nixos.org`）と、アプリ同梱のキャッシュ（`Resources/nixos/builder/cache/`、cache.nixos.org に無いパスのみ）を渡し、クロージャ全体を `/mnt/nix/store` に署名検証つきで取得する。`TMPDIR` はディスク上、`SSL_CERT_FILE` と `NIX_CONFIG`（`sandbox = false`、`build-users-group =`）を設定する。`--max-jobs 0` により、キャッシュに無いものがあればビルドせず失敗する
   4. `nixos-install` は使わず、システムのプロファイル（`system-1-link`）と GC ルートのリンク、`/etc/NIXOS` を作る。有効化は初回起動時の stage 2 が行う
   5. ブートローダはビルダー VM に UEFI が無いため、スクリプトで明示的に設置する。`systemd-bootaa64.efi` を `EFI/BOOT/BOOTAA64.EFI` と `EFI/systemd/` にコピーし、toplevel のエントリを書く（Arch 版と同じ手法）。初回の `nixos-rebuild` 以降は NixOS の systemd-boot 管理に任せる
@@ -137,11 +137,15 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - 画面に出るアプリ名（`Onboarding.swift`、`Settings.swift`、`Interface.swift`）
   - D-Bus 名 `org.underlay.Host` はゲスト内だけで使うので変更しない
 - 名前は Swift と Rust それぞれで1か所の定数に集約し、upstream との差分を小さく保つ。
-- アイコンと配色（現状は Arch のロゴと青）も差し替える。
+- アイコンと配色:
+  - アプリのアイコンは NixOS のロゴ（2 色の立体）と Apple のロゴにし、配色も NixOS の青（`#7EBAE4`、`#5277C3`）にする。ロゴは nixpkgs の `nixos-icons`（CC-BY 4.0）を元に、macOS で描ける平らな SVG に描き直して `dist/icon/` に置く
+  - Arch のマシンの画面（初回起動の画面）とメニューバーでは、そのマシンのディストリのロゴを使う（`AppIcon-arch.icns`、`logo-arch.svg` / `logo-nixos.svg`）
 
 ### 2.9 CI と配布
 - 個人用のため、CI は最低限にし、外部サービス（Cachix など）は使わない。
 - NixOS 用ビルダーと同梱キャッシュは、手元（開発用 VM）でビルドして `dist/bundle.sh -N … -c …` で同梱する。
+- CI（`build.yml`）は NixOS 用ビルダーを作れないため、手動実行のみとする（Arch のビルダーだけの dmg を成果物に残す）。タグの push では動かさない。
+- リリースは手元で `dist/dmg.sh` の後に `dist/release.sh` で作る。タグは `nx-v<version>-<commit>`（本家のタグ `v<version>` と重ならないように）。HEAD が origin のいずれかのブランチに push 済みであることを求める。
 
 ### 2.10 バイナリキャッシュ
 - **アプリに同梱するファイル形式のキャッシュ**（`Resources/nixos/builder/cache/`）を使う。外部のキャッシュサービスは使わない。
@@ -168,7 +172,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 | 項目 | 決定 |
 |---|---|
 | イメージの配り方 | Arch 版に合わせ、初回にビルダー VM でネットから組み立てる |
-| ビルダーが入れるシステム | GitHub Releases の最新マニフェストを取得（失敗時はアプリ内蔵）。30日ごとに作り直す |
+| ビルダーが入れるシステム | アプリ同梱のマニフェストのもの。アプリの更新後に作り直す |
 | nixpkgs | 安定版 `nixos-26.11` |
 | カーネル | upstream の Arch 版と同じソース・パッチ・config |
 | Arch 版との関係 | 共存。マシンごとに選ぶ |

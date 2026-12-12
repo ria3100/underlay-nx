@@ -12,8 +12,8 @@
 //   Contents/Resources/builder/builder.img      the builder's initramfs
 //   Contents/Resources/builder/build-image.sh   what the builder runs
 //
-// NixOS's (nix/image/) fetches a system Underlay NX built, the latest
-// release's or the one the app names, from binary caches:
+// NixOS's (nix/image/) fetches the system the app names from binary
+// caches, cache.nixos.org and the app's own:
 //
 //   Contents/Resources/nixos/builder/Image.lzfse, builder.img, build-image.sh
 //   Contents/Resources/nixos/builder/manifest.tar   the app's system
@@ -22,8 +22,9 @@
 //
 // The result is kept as base.img (base-nixos.img) beside the machines, so
 // the next machine is a copy of it (a clone, on APFS) and needs no
-// network, and is made anew once it is a month old: Arch's keys and
-// mirrors move on, and NixOS's releases.
+// network. Arch's is made anew once it is a month old, as its keys and
+// mirrors move on; NixOS's once the app names another system (a newer
+// manifest.tar), since the same manifest makes the same system.
 import Foundation
 
 enum ImageBuild {
@@ -44,7 +45,7 @@ enum ImageBuild {
 
     static func base(_ d: Distro) -> URL { Bundled.support.appendingPathComponent(d == .arch ? "base.img" : "base-nixos.img") }
 
-    /// A base this old is made again when a machine is next made.
+    /// An Arch base this old is made again when a machine is next made.
     private static let fresh: TimeInterval = 30 * 24 * 3600
 
     /// The size the builder partitions; a machine's disk is grown to its
@@ -73,8 +74,12 @@ enum ImageBuild {
         let fm = FileManager.default
         let base = base(distro)
         try fm.createDirectory(at: Bundled.support, withIntermediateDirectories: true)
-        let made = (try? fm.attributesOfItem(atPath: base.path)[.modificationDate]) as? Date
-        if made.map({ Date().timeIntervalSince($0) > fresh }) ?? true {
+        let date = { (u: URL) in (try? fm.attributesOfItem(atPath: u.path)[.modificationDate]) as? Date }
+        let made = date(base)
+        let stale = made.map { made in
+            distro == .nixos ? (date(manifest(distro)) ?? .distantFuture) > made : Date().timeIntervalSince(made) > fresh
+        } ?? true
+        if stale {
             let partial = base.appendingPathExtension("partial")
             try? fm.removeItem(at: partial)
             do {

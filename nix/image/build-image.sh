@@ -5,17 +5,17 @@
 # Runs in the builder's initramfs (default.nix here), as root, with a
 # virtio-fs share tagged image at /share holding:
 #
-#   /share/manifest.tar   the system to install, for when the latest
-#                         release's cannot be fetched: system (its store
-#                         path), source (Underlay NX's flake), flake.lock
-#                         and nix.conf (its binary caches and their keys)
+#   /share/manifest.tar   the system to install: system (its store path),
+#                         source (Underlay NX's flake), flake.lock and
+#                         nix.conf (its binary caches and their keys).
+#                         Always the app's own: what no public cache has
+#                         of it is in the app's cache, and of no other
 #   /share/build-image.sh optional: this script, newer than the builder's
 #
 # and, optionally, a share tagged cache: a binary cache with the paths no
 # public cache has, signed with the key in its key.pub.
 set -eu
 
-MANIFEST_URL=https://github.com/ria3100/underlay-nx/releases/latest/download/nixos-manifest.tar
 DISK=/dev/vda
 ESP_MIB=512
 
@@ -51,15 +51,9 @@ mount "$ROOT" /mnt
 mkdir -p /mnt/boot
 mount "$ESP" /mnt/boot
 
-# The latest release's system, or the app's own.
+# The app's system.
 mkdir -p /tmp/manifest
-if curl -fsSL --retry 2 --connect-timeout 10 -o /tmp/manifest.tar "$MANIFEST_URL" 2>/dev/null &&
-    tar -xf /tmp/manifest.tar -C /tmp/manifest system source flake.lock nix.conf 2>/dev/null; then
-    log "manifest from the latest release"
-else
-    rm -rf /tmp/manifest && mkdir -p /tmp/manifest
-    tar -xf /share/manifest.tar -C /tmp/manifest || die "the app has no system to install"
-fi
+tar -xf /share/manifest.tar -C /tmp/manifest || die "the app has no system to install"
 read -r SYSTEM < /tmp/manifest/system
 read -r SOURCE < /tmp/manifest/source
 

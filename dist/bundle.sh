@@ -59,12 +59,16 @@ cat > "$c/Info.plist" <<EOF
 </plist>
 EOF
 
-# The icon, and the logo by itself for the menu bar.
-iconset=$(mktemp -d)/AppIcon.iconset
-swift "$root/dist/icon/icon.swift" "$root/dist/icon/archlinux-logo.svg" "$iconset"
-iconutil -c icns "$iconset" -o "$c/Resources/AppIcon.icns"
-rm -rf "$(dirname "$iconset")"
-cp "$root/dist/icon/archlinux-logo.svg" "$c/Resources/logo.svg"
+# The icons: the app's, with NixOS's logo, and Arch's for the screens of an
+# Arch machine; and each logo by itself for the menu bar.
+icons=$(mktemp -d)
+swift "$root/dist/icon/icon.swift" "$root/dist/icon/nixos-logo-dark.svg" "$icons/AppIcon.iconset" "$root/dist/icon/nixos-logo-light.svg"
+iconutil -c icns "$icons/AppIcon.iconset" -o "$c/Resources/AppIcon.icns"
+swift "$root/dist/icon/icon.swift" "$root/dist/icon/archlinux-logo.svg" "$icons/arch.iconset"
+iconutil -c icns "$icons/arch.iconset" -o "$c/Resources/AppIcon-arch.icns"
+rm -rf "$icons"
+cp "$root/dist/icon/archlinux-logo.svg" "$c/Resources/logo-arch.svg"
+cp "$root/dist/icon/nixos-logo.svg" "$c/Resources/logo-nixos.svg"
 
 # Libraries: the vendored ones and, transitively, whatever they load from
 # outside the system, each referred to as @rpath/<name>.

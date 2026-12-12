@@ -1,37 +1,45 @@
-// How Underlay looks: ink, and Arch's blue as the one lit colour. The app
-// icon (dist/icon/icon.swift) is Arch's logo as a solid object with a
-// white Apple in front of it; outside the bundle, where there is no icon,
-// the mark is a pale sheet with a lit one under it.
+// How Underlay NX looks: ink, and NixOS's blues as the lit colours. The
+// app icon (dist/icon/icon.swift) is NixOS's logo as a solid object with a
+// white Apple in front of it, and an Arch machine's screens have the same
+// with Arch's; outside the bundle, where there is no icon, the mark is a
+// pale sheet with a lit one under it.
 import AppKit
 import SwiftUI
 
 enum Brand {
     static let ink = Color(red: 0.051, green: 0.063, blue: 0.078)
     static let inkRaised = Color(red: 0.106, green: 0.133, blue: 0.188)
-    static let sky = Color(red: 0.208, green: 0.706, blue: 0.941)
-    static let blue = Color(red: 0.090, green: 0.576, blue: 0.820)
+    static let sky = Color(red: 0.494, green: 0.729, blue: 0.894)
+    static let blue = Color(red: 0.322, green: 0.467, blue: 0.765)
     static let paper = Color(red: 0.914, green: 0.933, blue: 0.961)
 
     /// The lit colour where it has to carry text or a control: the light
     /// blue on dark, a deeper one on light, where that would not read.
     static let accent = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? NSColor(red: 0.208, green: 0.706, blue: 0.941, alpha: 1)
-            : NSColor(red: 0.059, green: 0.478, blue: 0.722, alpha: 1)
+            ? NSColor(red: 0.494, green: 0.729, blue: 0.894, alpha: 1)
+            : NSColor(red: 0.255, green: 0.392, blue: 0.690, alpha: 1)
     })
 
     static let lit = LinearGradient(colors: [sky, blue], startPoint: .leading, endPoint: .trailing)
 
     /// The bundle's icon, when there is a bundle.
-    static var icon: NSImage? {
-        Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap { NSImage(contentsOf: $0) }
+    static var icon: NSImage? { image("AppIcon", "icns") }
+
+    /// The icon drawn with a system's logo.
+    static func icon(for distro: Distro) -> NSImage? {
+        image(distro == .nixos ? "AppIcon" : "AppIcon-arch", "icns")
     }
 
-    /// The mark for the menu bar, as a template image: Arch's logo from
-    /// the bundle, or the two sheets, the upper one solid and the lower
-    /// one an outline.
+    private static func image(_ name: String, _ type: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: type).flatMap { NSImage(contentsOf: $0) }
+    }
+
+    /// The mark for the menu bar, as a template image: the running
+    /// machine's system's logo from the bundle, or the two sheets, the
+    /// upper one solid and the lower one an outline.
     static func menuBarImage() -> NSImage {
-        if let url = Bundle.main.url(forResource: "logo", withExtension: "svg"), let logo = NSImage(contentsOf: url) {
+        if let logo = image("logo-\(Machines.current.system.rawValue)", "svg") {
             logo.size = NSSize(width: 17, height: 17)
             logo.isTemplate = true
             return logo
@@ -69,9 +77,11 @@ enum Brand {
     }
 }
 
-/// The mark, for a dark ground: the icon, or the two sheets.
+/// The mark, for a dark ground: the icon (with the logo of the system
+/// being set up, if one is), or the two sheets.
 struct Mark: View {
     var size: CGFloat
+    var distro: Distro?
 
     private func sheet<S: ShapeStyle>(_ fill: S) -> some View {
         RoundedRectangle(cornerRadius: size * 0.085, style: .continuous)
@@ -82,7 +92,7 @@ struct Mark: View {
     }
 
     var body: some View {
-        if let icon = Brand.icon {
+        if let icon = distro.flatMap(Brand.icon(for:)) ?? Brand.icon {
             Image(nsImage: icon).resizable().interpolation(.high).frame(width: size, height: size)
         } else {
             sheets
