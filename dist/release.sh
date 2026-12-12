@@ -57,6 +57,8 @@ if [ -z "${GITHUB_ACTIONS:-}" ]; then
     git tag -m "Underlay NX $version ($head)" "$tag" HEAD
     git push -q origin "refs/tags/$tag"
 fi
-gh release create "$tag" "$dmg" --verify-tag --title "Underlay NX $version ($head)" \
+# On origin's repository: gh would pick upstream's where a fork has it as a remote.
+repo=$(git remote get-url origin | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+gh release create -R "$repo" "$tag" "$dmg" --verify-tag --title "Underlay NX $version ($head)" \
     --notes-file "$body" $kind
 rm -f "$body"
