@@ -3,7 +3,8 @@
 //   Underlay                       from the app bundle: everything bundled
 //   Underlay --underlayd PATH -- [underlayd arguments...]
 //   Underlay --pack-image DISK OUT    pack a disk image for the bundle
-//   Underlay --build-image DISK       from the bundle: make a new machine's
+//   Underlay [--distro arch|nixos] --build-image DISK
+//                                     from the bundle: make a new machine's
 //                                     disk as the first run would, saying
 //                                     how far it is on standard output
 //
@@ -22,6 +23,8 @@ struct Options {
     var background = false
     /// Run from the bundle: disk, network and settings are the app's own.
     var bundled = false
+    /// The system `--build-image` makes (`--distro`, before it).
+    var distro = Distro.arch
     /// Write pictures of the app's own windows here and exit (Snapshots.swift).
     var snapshots: String?
 
@@ -49,8 +52,18 @@ struct Options {
                     FileHandle.standardError.write("pack-image: \(error.localizedDescription)\n".data(using: .utf8)!)
                     exit(1)
                 }
+            case "--distro":
+                guard let name = it.next(), let d = Distro(rawValue: name) else {
+                    FileHandle.standardError.write("--distro takes arch or nixos\n".data(using: .utf8)!)
+                    exit(2)
+                }
+                o.distro = d
             case "--build-image":
                 guard let dst = it.next() else { break }
+                guard o.distro.buildable else {
+                    FileHandle.standardError.write("build-image: this app cannot build \(o.distro.title) disks\n".data(using: .utf8)!)
+                    exit(1)
+                }
                 do {
                     var shown = ""
                     try ImageBuild.make(URL(fileURLWithPath: dst)) { fraction, status in

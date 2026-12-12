@@ -18,14 +18,13 @@ struct FirstAccount {
     var host = ""
 
     /// The rules useradd and the guest's firstboot hold a name to.
-    static func nameProblem(_ n: String) -> String? {
+    static func nameProblem(_ n: String, distro: Distro = .arch) -> String? {
         if n.isEmpty { return "" }
         guard n.count <= 32, let first = n.unicodeScalars.first,
               CharacterSet.lowercaseLetters.contains(first) || first == "_",
               n.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "_" })
         else { return "Lower-case letters, digits, - and _, starting with a letter." }
-        let taken = ["root", "bin", "daemon", "mail", "ftp", "http", "nobody", "dbus", "polkitd", "alpm", "git", "avahi"]
-        if taken.contains(n) || n.hasPrefix("systemd-") { return "\(n) is one of the system's own." }
+        if distro.reserves(n) { return "\(n) is one of the system's own." }
         return nil
     }
 }
@@ -49,8 +48,12 @@ enum Desktop: UInt8, CaseIterable {
         case .plasma: "A full desktop: panel, windows, settings for everything."
         case .hyprland: "Tiling and keyboard first, with a bar, a launcher and a terminal."
         case .gnome: "Quiet and simple, made around the trackpad."
-        case .none: "The console, as Arch installs. Add what you like with pacman."
+        case .none: "The console only. Add what you like with pacman."
         }
+    }
+
+    func line(_ distro: Distro) -> String {
+        self == .none ? "The console only. Add what you like with \(distro.packageTool)." : line
     }
 
     init?(name: String) {
@@ -64,6 +67,10 @@ final class OnboardingModel: ObservableObject {
     static let setup = 6
 
     @Published var page = 0
+    /// NixOS where this build can set it up.
+    @Published var distro = Machines.current.distro ?? (Distro.nixos.available ? .nixos : .arch)
+    /// False in a development run, which has its disk already.
+    var setsUpDisk = true
     @Published var name = FirstAccount.nameProblem(NSUserName()) == nil ? NSUserName() : ""
     @Published var password = ""
     @Published var again = ""
@@ -88,21 +95,27 @@ final class OnboardingModel: ObservableObject {
     var retry: (() -> Void)?
     /// Whether the system comes from the network (ImageBuild) and not from
     /// the bundle.
-    let downloads = !FileManager.default.fileExists(atPath: Bundled.packedImage.path) && ImageBuild.available
+    var downloads: Bool { distro.downloads }
 
     var onStart: () -> Void = {}
     var onReturn: () -> Void = {}
 
     /// Why the account will not do; "" when it is only unfinished.
     var accountProblem: String? {
-        if let why = FirstAccount.nameProblem(name) { return why }
+        if let why = FirstAccount.nameProblem(name, distro: distro) { return why }
         if password.isEmpty { return "" }
         if password.contains(where: \.isNewline) { return "The password cannot have a line break." }
         if password != again { return again.isEmpty ? "" : "The passwords differ." }
         return nil
     }
 
-    var canContinue: Bool { page != 1 || accountProblem == nil }
+    var canContinue: Bool {
+        switch page {
+        case 0: !setsUpDisk || distro.available
+        case 1: accountProblem == nil
+        default: true
+        }
+    }
 
     var shared: [(path: String, mount: String)] {
         var taken: [String] = []
@@ -147,6 +160,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
     init(prepare: Prepare?, done: @escaping (FirstAccount) -> Void) {
         self.prepare = prepare
         self.done = done
+        model.setsUpDisk = prepare != nil
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 500),
                           styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
@@ -177,7 +191,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
     }
 
     /// For Remote.swift: the account given, every other page as it comes.
-    func fill(name n: String, password p: String, desktop d: Desktop) {
+    func fill(name n: String, password p: String, desktop d: Desktop, distro: Distro? = nil) {
+        if let distro { model.distro = distro }
         model.desktop = d
         model.name = n
         model.password = p
@@ -218,6 +233,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
             window.close()
             done(account)
         }
+        let distro = model.distro
+        Machines.update { $0.distro = distro }
         guard let prepare else { return finish() }
         model.failure = nil
         model.retry = { [weak self] in self?.setUp() }
@@ -257,7 +274,7 @@ private struct OnboardingView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 switch model.page {
-                case 0: Welcome()
+                case 0: Welcome(model: model)
                 case 1: Account(model: model)
                 case 2: DesktopPage(model: model)
                 case 3: PermissionsPage(model: model)
@@ -335,16 +352,39 @@ private struct Hairline: View {
 }
 
 private struct Welcome: View {
+    @ObservedObject var model: OnboardingModel
+
     var body: some View {
         VStack(spacing: 0) {
             Mark(size: 112)
             Text(Product.name).font(.system(size: 28, weight: .semibold)).padding(.top, 18)
-            Text("Arch Linux on your Mac, full screen,\nas if it were installed on it.")
+            Text("Linux on your Mac, full screen,\nas if it were installed on it.")
                 .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(3)
                 .padding(.top, 8)
+            Rows {
+                ForEach(Array(Distro.allCases.enumerated()), id: \.element) { i, d in
+                    if i > 0 { Hairline() }
+                    Button { model.distro = d } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(d.title).font(.system(size: 13, weight: .medium))
+                                Text(d.available || !model.setsUpDisk ? d.line : "Not in this build of \(Product.name).")
+                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Brand.accent).opacity(model.distro == d ? 1 : 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 22)
             Text("A few questions first. Nothing of your Mac's is shared unless you say so.")
                 .font(.system(size: 12)).foregroundStyle(.tertiary).multilineTextAlignment(.center)
-                .padding(.top, 28)
+                .padding(.top, 22)
         }
         .frame(maxWidth: .infinity)
     }
@@ -397,7 +437,7 @@ private struct DesktopPage: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(d.title).font(.system(size: 13, weight: .medium))
-                            Text(d.line).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text(d.line(model.distro)).font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold))
@@ -411,6 +451,8 @@ private struct DesktopPage: View {
         }
         Text(model.desktop == .none
              ? "Nothing more is downloaded."
+             : model.distro == .nixos
+             ? "Downloaded from NixOS's binary caches when Linux first starts: a gigabyte or two, a few minutes."
              : "Downloaded from Arch's repositories when Linux first starts: a gigabyte or two, a few minutes.")
             .font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 12)
             .fixedSize(horizontal: false, vertical: true)
@@ -581,7 +623,7 @@ private struct SetUp: View {
             } else {
                 ProgressView(value: model.progress).progressViewStyle(.linear).frame(width: 260).padding(.top, 22)
                 Text(model.status).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().padding(.top, 10)
-                Text(model.downloads ? "Arch Linux is downloaded and installed: a few minutes, once. Then the screen goes to Linux."
+                Text(model.downloads ? "\(model.distro.title) is downloaded and installed: a few minutes, once. Then the screen goes to Linux."
                     : "About a minute, once. Then the screen goes to Linux.")
                     .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.top, 4)
             }

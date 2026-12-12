@@ -36,7 +36,6 @@ enum Bundled {
     static var gvproxy: URL { contents.appendingPathComponent("Helpers/gvproxy") }
     static var command: URL { contents.appendingPathComponent("Helpers/\(Product.prefix)") }
     static var icd: URL { contents.appendingPathComponent("Resources/vulkan/kosmickrisp_icd.json") }
-    static var packedImage: URL { contents.appendingPathComponent("Resources/disk.img.lzfse") }
     static var repo: URL { contents.appendingPathComponent("Resources/repo") }
     static var shaderSeeds: URL { contents.appendingPathComponent("Resources/shaders") }
 
@@ -77,8 +76,11 @@ enum Bundled {
     /// Makes the disk on first run, from the bundle's image or, where the
     /// bundle has the builder instead, from the network, and grows it to
     /// its set size; the guest grows its root partition into it at boot.
-    /// `progress` gets how far (0 to 1) and what is being done.
+    /// `progress` gets how far (0 to 1) and what is being done. The system
+    /// is the machine's.
     static func prepareDisk(progress: ((Double, String) -> Void)? = nil) throws {
+        let distro = Machines.current.system
+        let packedImage = distro.packedImage
         let fm = FileManager.default
         try fm.createDirectory(at: disk.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !fm.fileExists(atPath: disk.path) {
@@ -89,12 +91,12 @@ enum Bundled {
                 try ImagePack.unpack(packedImage, to: partial) { f in
                     progress?(f, "Unpacking the disk · \(Int(f * 100))%")
                 }
-            } else if ImageBuild.available {
+            } else if distro.buildable {
                 NSLog("Underlay: building the system for %@", disk.path)
                 try ImageBuild.make(partial, progress: progress)
             } else {
                 throw NSError(domain: "Underlay", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "the app has neither a disk image nor its builder"])
+                              userInfo: [NSLocalizedDescriptionKey: "the app has neither a disk image of \(distro.title) nor its builder"])
             }
             try fm.moveItem(at: partial, to: disk)
         }

@@ -26,6 +26,10 @@ struct Machine: Codable, Equatable, Identifiable {
     var diskGiB = 0
     var shares: [SharedFolder] = []
     var created = Date()
+    /// Absent for machines from before NixOS: they are Arch.
+    var distro: Distro?
+
+    var system: Distro { distro ?? .arch }
 
     var folder: URL { Machines.root.appendingPathComponent(id) }
     var disk: URL { folder.appendingPathComponent("disk.img") }

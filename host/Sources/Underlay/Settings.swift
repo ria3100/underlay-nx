@@ -219,8 +219,8 @@ private struct MachinesTab: View {
                             .frame(width: 22).foregroundStyle(m.id == model.current ? Brand.accent : .secondary)
                         VStack(alignment: .leading) {
                             Text(m.name)
-                            Text(m.id == model.current ? "Open now · \(Config.gigabytes(m.diskUsedBytes)) on the Mac"
-                                 : m.installed ? "\(Config.gigabytes(m.diskUsedBytes)) on the Mac" : "Not set up yet")
+                            Text(m.id == model.current ? "\(m.system.title) · Open now · \(Config.gigabytes(m.diskUsedBytes)) on the Mac"
+                                 : m.installed ? "\(m.system.title) · \(Config.gigabytes(m.diskUsedBytes)) on the Mac" : "Not set up yet")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -274,7 +274,14 @@ private struct MachineTab: View {
                     Text("\(Config.gigabytes(model.diskUsed)) used on the Mac. It can grow, not shrink.")
                 }
             }
-            EncryptionSection(model: model)
+            if Machines.current.system.encrypts {
+                EncryptionSection(model: model)
+            } else {
+                Section("Encryption") {
+                    Text("\(Machines.current.system.title) disks cannot be encrypted from \(Product.name) yet.")
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Toggle("Open \(Product.name) when I log in", isOn: $model.startAtLogin)
             }

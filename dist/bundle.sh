@@ -7,23 +7,26 @@
 # sources to compile at start. Signed ad hoc; a release signs again with a
 # Developer ID.
 #
-#   dist/bundle.sh [-i disk.img | -k Image -b builder.img] [-p packages-dir]
+#   dist/bundle.sh [-i disk.img | -k Image -b builder.img] [-n nixos.img]
+#                  [-p packages-dir]
 #                  [-s shaders-dir] [-o "target/Underlay NX.app"]
 #
 # Run vendor/build.sh and dist/dev-build.sh first. -i packs an image into
 # the bundle, some 500 MB of it. -k and -b put the image builder there
 # instead (the kernel and guest/image/make-builder.sh's initramfs), and the
 # app builds the image on first run from the network, with the packages of
-# -p. With neither the bundle only runs with arguments. Without -p the guest
+# -p. -n packs a NixOS image (the flake's images) beside them, for
+# machines set up as NixOS. With none of them the bundle only runs with
+# arguments. Without -p the guest
 # keeps the packages it has. -s takes a shader log (underlayd --shader-log) gathered
 # with the same Mesa; without it a new install compiles shaders as it
 # meets them.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 prefix=$root/target/vendor/prefix
-image= kernel= builder= packages= shaders= app="$root/target/Underlay NX.app"
-while getopts i:k:b:p:s:o: o; do
-    case $o in i) image=$OPTARG ;; k) kernel=$OPTARG ;; b) builder=$OPTARG ;; p) packages=$OPTARG ;; s) shaders=$OPTARG ;; o) app=$OPTARG ;; *) exit 2 ;; esac
+image= kernel= builder= nixos= packages= shaders= app="$root/target/Underlay NX.app"
+while getopts i:k:b:n:p:s:o: o; do
+    case $o in i) image=$OPTARG ;; n) nixos=$OPTARG ;; k) kernel=$OPTARG ;; b) builder=$OPTARG ;; p) packages=$OPTARG ;; s) shaders=$OPTARG ;; o) app=$OPTARG ;; *) exit 2 ;; esac
 done
 
 rm -rf "$app"
@@ -179,6 +182,12 @@ EOF
 if [ -n "$image" ]; then
     echo "packing $image"
     "$c/MacOS/Underlay NX" --pack-image "$image" "$c/Resources/disk.img.lzfse"
+fi
+
+if [ -n "$nixos" ]; then
+    echo "packing NixOS from $nixos"
+    mkdir -p "$c/Resources/nixos"
+    "$c/MacOS/Underlay NX" --pack-image "$nixos" "$c/Resources/nixos/disk.img.lzfse"
 fi
 
 if [ -n "$kernel$builder" ]; then
