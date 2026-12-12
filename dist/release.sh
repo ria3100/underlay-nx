@@ -49,10 +49,14 @@ macOS 26 or later.
 \`Underlay-NX.dmg\` sha256 \`$sum\`, built from $head.
 NOTES
 } > "$body"
-# A workflow builds a tag that exists, and names it: asked to place the
-# release at a commit, GitHub refuses a workflow's token whenever that
-# commit's workflows are not the default branch's.
-if [ -n "${GITHUB_ACTIONS:-}" ]; then at=(--verify-tag); else at=(--target "$(git rev-parse HEAD)"); fi
-gh release create "$tag" "$dmg" "${at[@]}" --title "Underlay NX $version ($head)" \
+# The tag is pushed with git and the release made on it: asked to place a
+# release at a commit, GitHub refuses a token without the workflow scope
+# whenever that commit's workflows are not the default branch's, as they
+# are not on a branch of the fork.
+if [ -z "${GITHUB_ACTIONS:-}" ]; then
+    git tag "$tag" HEAD
+    git push -q origin "refs/tags/$tag"
+fi
+gh release create "$tag" "$dmg" --verify-tag --title "Underlay NX $version ($head)" \
     --notes-file "$body" $kind
 rm -f "$body"
