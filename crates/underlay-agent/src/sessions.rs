@@ -125,7 +125,7 @@ impl Sessions {
         let mut child = Command::new("/proc/self/exe")
             .arg("clipboard")
             .env_clear()
-            .env("PATH", "/usr/bin")
+            .env("PATH", crate::distro::path())
             .env("XDG_RUNTIME_DIR", runtime)
             .env("WAYLAND_DISPLAY", socket.file_name().unwrap_or_default())
             .uid(uid)

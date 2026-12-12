@@ -24,7 +24,6 @@ use std::time::{Duration, Instant};
 use underlay_proto::Prefs;
 
 const SCAN: Duration = Duration::from_secs(2);
-const ZONEINFO: &str = "/usr/share/zoneinfo";
 /// Between tries at a session bus with no desktop we know, which may yet
 /// start one.
 const ASK_AGAIN: Duration = Duration::from_secs(10);
@@ -95,7 +94,7 @@ impl Follow {
 }
 
 fn set_timezone(tz: &str) {
-    if !Prefs::plain_timezone(tz) || !Path::new(ZONEINFO).join(tz).is_file() {
+    if !Prefs::plain_timezone(tz) || !Path::new(crate::distro::zoneinfo()).join(tz).is_file() {
         eprintln!("the host's time zone {tz:?} is not one this guest has");
         return;
     }
@@ -167,9 +166,11 @@ fn bus_scroll(bus: &Path, uid: u32, natural: bool) -> bool {
     };
     // A session that does not answer must not hold up the rest.
     let status = Command::new("timeout")
-        .args(["5", "/usr/lib/underlay/underlay-agent", "scroll", if natural { "true" } else { "false" }])
+        .arg("5")
+        .arg(crate::distro::exe())
+        .args(["scroll", if natural { "true" } else { "false" }])
         .env_clear()
-        .env("PATH", "/usr/bin")
+        .env("PATH", crate::distro::path())
         .env("XDG_RUNTIME_DIR", runtime)
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", bus.display()))
         .uid(uid)

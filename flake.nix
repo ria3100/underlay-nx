@@ -19,6 +19,7 @@
     {
       packages.${system} = {
         linux-underlay = pkgs.callPackage ./nix/kernel.nix { };
+        underlay-agent = pkgs.callPackage ./nix/agent.nix { };
 
         # Phase 1a: the kernel and initrd for `underlayd --kernel --initrd`,
         # with the command line that boots this system.

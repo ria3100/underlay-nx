@@ -26,8 +26,13 @@ in
 
   networking.hostName = "underlay-nx-dev";
 
+  # A group of its own with GID 1000, as useradd -U makes it: the owner the
+  # Mac's shared folders have in the guest (underlayd --share-owner).
+  users.groups.dev.gid = 1000;
   users.users.dev = {
     isNormalUser = true;
+    uid = 1000;
+    group = "dev";
     extraGroups = [ "wheel" ];
     initialPassword = "dev";
   };

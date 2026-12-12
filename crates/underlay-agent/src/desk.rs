@@ -151,7 +151,7 @@ impl Desks {
         let mut child = Command::new("/proc/self/exe")
             .arg("desk")
             .env_clear()
-            .env("PATH", "/usr/bin")
+            .env("PATH", crate::distro::path())
             .env("XDG_RUNTIME_DIR", &runtime)
             .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={runtime}/bus"))
             .uid(uid)

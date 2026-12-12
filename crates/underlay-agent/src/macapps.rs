@@ -1,6 +1,7 @@
 //! The Mac's applications the person let Linux open, as entries every
 //! desktop's launcher lists: a `.desktop` file for each in
-//! /usr/local/share/applications, which runs `mac-open --app`. Nothing here
+//! /usr/local/share/applications (see `distro::mac_apps`), which runs
+//! `mac-open --app`. Nothing here
 //! is a desktop's own; a shell that wants more (a dock, a key) has the same
 //! command and the same files to build on.
 //!
@@ -11,8 +12,6 @@ use std::io::Read;
 use std::path::Path;
 use underlay_proto::exec::{self, MacApp, Open};
 
-const ENTRIES: &str = "/usr/local/share/applications";
-const ICONS: &str = "/usr/local/share/underlay/mac-apps";
 const PREFIX: &str = "underlay-mac-";
 
 /// The host's list; an error when it has none to give (an older host, or
@@ -55,26 +54,27 @@ pub fn sync() {
 }
 
 fn write(apps: &[MacApp]) -> std::io::Result<()> {
-    if apps.is_empty() && !Path::new(ICONS).exists() {
+    let (entries, icons) = crate::distro::mac_apps();
+    if apps.is_empty() && !Path::new(icons).exists() {
         return Ok(());
     }
-    std::fs::create_dir_all(ENTRIES)?;
-    std::fs::create_dir_all(ICONS)?;
+    std::fs::create_dir_all(entries)?;
+    std::fs::create_dir_all(icons)?;
     for app in apps {
-        let icon = format!("{ICONS}/{}.png", app.id);
+        let icon = format!("{icons}/{}.png", app.id);
         if app.icon.is_empty() {
             let _ = std::fs::remove_file(&icon);
         } else {
             std::fs::write(&icon, &app.icon)?;
         }
-        std::fs::write(format!("{ENTRIES}/{PREFIX}{}.desktop", app.id), entry(app, !app.icon.is_empty()))?;
+        std::fs::write(format!("{entries}/{PREFIX}{}.desktop", app.id), entry(app, !app.icon.is_empty()))?;
     }
     // What was listed before and is not now.
-    for dir in [ENTRIES, ICONS] {
+    for dir in [entries, icons] {
         for file in std::fs::read_dir(dir)?.flatten() {
             let name = file.file_name();
             let Some(name) = name.to_str() else { continue };
-            let id = if dir == ENTRIES {
+            let id = if dir == entries {
                 name.strip_prefix(PREFIX).and_then(|n| n.strip_suffix(".desktop"))
             } else {
                 name.strip_suffix(".png")
@@ -85,7 +85,7 @@ fn write(apps: &[MacApp]) -> std::io::Result<()> {
         }
     }
     // Launchers that keep a cache of handlers read it from here.
-    let _ = std::process::Command::new("update-desktop-database").arg(ENTRIES).status();
+    let _ = std::process::Command::new("update-desktop-database").arg(entries).status();
     Ok(())
 }
 
@@ -95,6 +95,7 @@ fn value(s: &str) -> String {
 }
 
 fn entry(app: &MacApp, icon: bool) -> String {
+    let (_, icons) = crate::distro::mac_apps();
     let mut e = format!(
         "[Desktop Entry]\nType=Application\nName={}\nGenericName=On the Mac\nComment=Opens {} on the Mac, or brings it to the front\nExec=mac-open --app {}{}\nTerminal=false\nCategories=Utility;\nKeywords=mac;macos;underlay;\nX-Underlay-Mac={}\n",
         value(&app.name),
@@ -104,7 +105,7 @@ fn entry(app: &MacApp, icon: bool) -> String {
         app.id,
     );
     if icon {
-        e.push_str(&format!("Icon={ICONS}/{}.png\n", app.id));
+        e.push_str(&format!("Icon={icons}/{}.png\n", app.id));
     }
     if !app.schemes.is_empty() {
         let types: String = app.schemes.iter().map(|s| format!("x-scheme-handler/{s};")).collect();

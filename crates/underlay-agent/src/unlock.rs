@@ -312,6 +312,11 @@ fn options(old: &str, uuid: &str, partuuid: &str) -> String {
 /// In the running system: everything the next start needs to encrypt the
 /// root partition as volume `uuid` and to open it from then on.
 pub fn prepare(uuid: &str) -> Result<(), String> {
+    // The volume would be opened by mkinitcpio's encrypt hook and named in
+    // systemd-boot's entries by hand, neither of which NixOS has.
+    if crate::distro::nixos() {
+        return Err("encrypting the disk is not supported on NixOS yet".into());
+    }
     if !is_uuid(uuid) {
         return Err("not a volume identifier".into());
     }

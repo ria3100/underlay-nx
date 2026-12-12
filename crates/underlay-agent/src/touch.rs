@@ -24,6 +24,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use underlay_proto::Bridge;
@@ -32,6 +33,10 @@ const SOCKET: &str = "/run/underlay/touch.sock";
 const HELPER: &str = "/usr/lib/underlay/underlay-agent touch";
 /// How long the Mac has to answer.
 const WAIT: Duration = Duration::from_secs(60);
+/// The person's setting, as the Mac last sent it; off until it does. Where
+/// the PAM line is the system's own (NixOS), it is always there, and this
+/// is what keeps it from asking.
+static ENABLED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct State {
@@ -82,7 +87,12 @@ pub fn from_mac(b: &Bridge) -> bool {
             true
         }
         "touch-config" => {
-            configure(f.first() == Some(&"on"));
+            let on = f.first() == Some(&"on");
+            ENABLED.store(on, Ordering::Relaxed);
+            // NixOS's PAM files are its configuration's (underlay-guest.nix).
+            if !crate::distro::nixos() {
+                configure(on);
+            }
             true
         }
         _ => false,
@@ -129,6 +139,10 @@ fn asked(mut conn: UnixStream, desks: &Desks) {
     let (service, user) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
     let asker = peer_uid(&conn).map(user_name).unwrap_or_default();
     if service.is_empty() || user.is_empty() {
+        return;
+    }
+    if !ENABLED.load(Ordering::Relaxed) {
+        let _ = conn.write_all(b"no\n");
         return;
     }
     let (tx, rx) = channel();

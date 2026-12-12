@@ -35,11 +35,22 @@ fn run(natural: bool) -> zbus::Result<bool> {
         told = true;
     }
     if has("org.gnome.Shell")? {
+        let value = if natural { "true" } else { "false" };
         for device in ["touchpad", "mouse"] {
-            let schema = format!("org.gnome.desktop.peripherals.{device}");
-            let _ = Command::new("gsettings")
-                .args(["set", &schema, "natural-scroll", if natural { "true" } else { "false" }])
-                .status();
+            // NixOS keeps each package's GSettings schemas apart, where
+            // gsettings in this bare environment does not find them; dconf
+            // needs none and writes the same key.
+            let status = if crate::distro::nixos() {
+                Command::new("dconf")
+                    .args(["write", &format!("/org/gnome/desktop/peripherals/{device}/natural-scroll"), value])
+                    .status()
+            } else {
+                let schema = format!("org.gnome.desktop.peripherals.{device}");
+                Command::new("gsettings").args(["set", &schema, "natural-scroll", value]).status()
+            };
+            if !status.is_ok_and(|s| s.success()) {
+                eprintln!("scrolling: GNOME's {device} setting could not be written");
+            }
         }
         told = true;
     }

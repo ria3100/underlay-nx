@@ -6,8 +6,30 @@ self:
 let
   # This flake's own build, whatever nixpkgs the guest's configuration has,
   # so it is the one the binary cache holds and is never built in a guest.
-  kernel = self.packages.${pkgs.stdenv.hostPlatform.system}.linux-underlay;
+  ours = self.packages.${pkgs.stdenv.hostPlatform.system};
+  kernel = ours.linux-underlay;
+  agent = ours.underlay-agent;
   toplevel = config.system.build.toplevel;
+  guest = ../../guest/underlay-guest;
+
+  # GL through Zink on Venus, and Venus presenting on the calling thread
+  # (guest/underlay-guest/50-underlay-mesa.conf says why).
+  mesa = {
+    MESA_LOADER_DRIVER_OVERRIDE = "zink";
+    MESA_GL_VERSION_OVERRIDE = "4.6";
+    MESA_GLES_VERSION_OVERRIDE = "3.2";
+    MESA_GLSL_VERSION_OVERRIDE = "460";
+    VN_PERF = "no_async_present";
+  };
+
+  # Touch ID on the Mac for a password prompt (touch.rs in the agent): tried
+  # before the password, and passed over unless the Mac says yes.
+  touchRule = service: {
+    order = config.security.pam.services.${service}.rules.auth.unix.order - 10;
+    control = "sufficient";
+    modulePath = "${pkgs.pam}/lib/security/pam_exec.so";
+    args = [ "quiet" "${agent}/lib/underlay/underlay-agent" "touch" ];
+  };
 in
 {
   boot.kernelPackages = pkgs.linuxPackagesFor kernel;
@@ -63,7 +85,96 @@ in
     fi
   '';
 
+  # The agent: power, the clock, the battery, the clipboard, ports and
+  # commands for the Mac, mac-open (guest/underlay-agent).
+  systemd.services.underlay-agent = {
+    description = "Underlay guest agent";
+    wantedBy = [ "multi-user.target" ];
+    # What it runs by name: systemd-run and systemctl, modprobe, timeout,
+    # findmnt and cryptsetup, update-desktop-database.
+    path = with pkgs; [ systemd kmod coreutils util-linux cryptsetup desktop-file-utils ];
+    serviceConfig = {
+      ExecStart = "${agent}/lib/underlay/underlay-agent";
+      Restart = "always";
+      RestartSec = 1;
+      NoNewPrivileges = true;
+      # Read-only, not hidden: the clipboard helpers connect to the Wayland
+      # sockets in /run/user.
+      ProtectHome = "read-only";
+      PrivateTmp = true;
+    };
+  };
+  services.dbus.packages = [ agent ];
+  environment.systemPackages = [ agent ];
+
+  security.pam.services.sudo.rules.auth.underlay = touchRule "sudo";
+  security.pam.services.polkit-1 = lib.mkIf config.security.polkit.enable {
+    rules.auth.underlay = touchRule "polkit-1";
+  };
+
+  # The Mac's applications in the desktops' launchers (macapps.rs).
+  systemd.tmpfiles.rules = [
+    "d /var/lib/underlay/share/applications 0755 root root -"
+    "d /var/lib/underlay/share/underlay/mac-apps 0755 root root -"
+  ];
+
+  # The Mac's shared folders: every virtio-fs tag mac-NAME at /mnt/mac/NAME.
+  systemd.services.underlay-shares = {
+    description = "Mount the folders the Mac shares";
+    after = [ "local-fs.target" "systemd-modules-load.service" ];
+    before = [ "multi-user.target" ];
+    wantedBy = [ "multi-user.target" ];
+    path = with pkgs; [ util-linux coreutils ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${pkgs.runtimeShell} ${guest}/mount-shares";
+    };
+  };
+
+  # Suspend as logind runs it, with the Mac's sleep in place of the
+  # guest's own (suspend.rs in the agent).
+  systemd.services.systemd-suspend.serviceConfig.ExecStart = [
+    ""
+    "${agent}/lib/underlay/underlay-agent suspend"
+  ];
+  systemd.sleep.settings.Sleep = {
+    AllowHibernation = "no";
+    AllowSuspendThenHibernate = "no";
+    AllowHybridSleep = "no";
+  };
+  # The power key is how the Mac asks the guest to shut down.
+  services.logind.settings.Login = {
+    HandlePowerKey = "poweroff";
+    PowerKeyIgnoreInhibited = "yes";
+  };
+
+  # Nothing answers on the serial console, a log file on the Mac.
+  systemd.services."serial-getty@hvc0".environment.TERM = "vt220";
+  # machinectl's image store, which waits out the mount rate limit at boot.
+  systemd.suppressedSystemUnits = [ "var-lib-machines.mount" ];
+
+  hardware.graphics.enable = true;
+  environment.sessionVariables = mesa // {
+    # Where the agent writes the Mac's applications' launcher entries.
+    XDG_DATA_DIRS = [ "/var/lib/underlay/share" ];
+  };
+  environment.etc."environment.d/50-underlay-mesa.conf".text =
+    lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") mesa);
+  # /etc/libinput reads this one file only.
+  environment.etc."libinput/local-overrides.quirks".source = "${guest}/50-underlay.quirks";
+
+  # The console's 8x16 font is unreadably small on a Retina panel.
+  console.font = "ter-v32n";
+  console.packages = [ pkgs.terminus_font ];
+  i18n.defaultLocale = lib.mkDefault "en_US.UTF-8";
+
   networking.networkmanager.enable = true;
+  # The guest's network is gvproxy's user-mode NAT: nothing outside the Mac
+  # reaches it, and the Mac reaches the ports the agent reports, on its own
+  # localhost, which a firewall in the guest would refuse (ports.rs). Arch
+  # Linux ARM has none either.
+  networking.firewall.enable = lib.mkDefault false;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   # The agent sets the Mac's time zone through timedated.
   time.timeZone = lib.mkDefault null;
