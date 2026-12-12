@@ -11,6 +11,8 @@ final class ScreenView: NSView {
     let tiles = Tiles()
     /// Frame rate and stutter, on request.
     let hud = StutterHUD()
+    /// The Mac's cursor moved over the view while macOS has the pointer.
+    var onHover: (() -> Void)?
     /// A cursor of transparent pixels. An image with a size and no pixels
     /// can come out as the arrow.
     private let blank: NSCursor = {
@@ -106,7 +108,14 @@ final class ScreenView: NSView {
             if NSCursor.current != blank { blank.set() }
             capture.moved(e, scale: Double(window?.backingScaleFactor ?? 2))
         } else {
-            input.move(to: convert(e.locationInWindow, from: nil), in: bounds)
+            // A little in from the edges, which a cursor coming from another
+            // display crosses: the guest's at an edge would go back.
+            let inside = bounds.insetBy(dx: 4, dy: 4)
+            var p = convert(e.locationInWindow, from: nil)
+            p.x = min(max(p.x, inside.minX), inside.maxX)
+            p.y = min(max(p.y, inside.minY), inside.maxY)
+            input.move(to: p, in: bounds)
+            onHover?()
         }
     }
 

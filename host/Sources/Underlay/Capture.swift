@@ -55,6 +55,9 @@ final class TrackpadInput {
         self.send = send
     }
 
+    /// The trackpad is clicked down now.
+    var isPressed: Bool { lock.lock(); defer { lock.unlock() }; return pressed }
+
     /// Fingers are on the trackpad now.
     var active: Bool { lock.lock(); defer { lock.unlock() }; return count > 0 }
 
@@ -302,6 +305,14 @@ final class CursorOverlay {
         lock.lock(); defer { lock.unlock() }
         guard let position, let image, let map = mapping() else { return nil }
         return map(CGPoint(x: position.x + image.hot.x, y: position.y + image.hot.y))
+    }
+
+    /// Where the hot spot is in the scanout's pixels (origin top left),
+    /// with the scanout's size.
+    func hotSpotPixels() -> (point: CGPoint, scanout: CGSize)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let position, let image, scanout.width > 0, scanout.height > 0 else { return nil }
+        return (CGPoint(x: position.x + image.hot.x, y: position.y + image.hot.y), scanout)
     }
 
     private func locked(_ f: () -> Void) {

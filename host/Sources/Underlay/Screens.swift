@@ -52,8 +52,42 @@ enum Screens {
         return (Int((left.width * scale).rounded()), Int((width * scale).rounded()), Int((top * scale).rounded()))
     }
 
-    /// The screen on each scanout now, if any.
+    /// The one display Linux takes, by its UUID, the others left to the
+    /// Mac; empty for the built-in display and the first external one.
+    /// While that display is not attached, Linux takes those.
+    static var chosen: String {
+        get { UserDefaults.standard.string(forKey: "linuxDisplay") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "linuxDisplay") }
+    }
+
+    /// The name of the chosen display, for the settings while it is away.
+    static var chosenName: String {
+        get { UserDefaults.standard.string(forKey: "linuxDisplayName") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "linuxDisplayName") }
+    }
+
+    /// A display's UUID, which stays the same from one connection to the next.
+    static func uuid(_ screen: NSScreen) -> String {
+        guard let u = CGDisplayCreateUUIDFromDisplayID(id(screen))?.takeRetainedValue() else { return "" }
+        return CFUUIDCreateString(nil, u) as String
+    }
+
+    /// The screen on each scanout now, if any: the displays Linux takes.
     static func current() -> [Int: NSScreen] {
+        if !chosen.isEmpty, let s = NSScreen.screens.first(where: { uuid($0) == chosen }) {
+            return [CGDisplayIsBuiltin(id(s)) != 0 ? builtIn : external: s]
+        }
+        return attached()
+    }
+
+    /// The Mac's displays Linux does not take.
+    static func mac() -> [NSScreen] {
+        let linux = Set(current().values.map(id))
+        return NSScreen.screens.filter { !linux.contains(id($0)) }
+    }
+
+    /// The built-in display and the first external one, if attached.
+    private static func attached() -> [Int: NSScreen] {
         var out: [Int: NSScreen] = [:]
         for s in NSScreen.screens {
             let slot = CGDisplayIsBuiltin(id(s)) != 0 ? builtIn : external

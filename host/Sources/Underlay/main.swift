@@ -137,6 +137,12 @@ final class App: NSObject, NSApplicationDelegate {
     var settingsFromLinux = false
     /// The guest is shutting down to be started again.
     var restarting = false
+    /// When the pointer last went between Linux's display and the Mac's
+    /// (Crossing.swift).
+    var crossed = Date.distantPast
+    /// The app of the Mac's that was last in front, for the keys when the
+    /// pointer goes across to the Mac.
+    var lastMacApp: NSRunningApplication?
     /// Two fingers or more are on the trackpad (see `scrolling`).
     var fingersScrolling = false
     /// Open the app again once it has ended: another machine was chosen.
@@ -198,6 +204,7 @@ final class App: NSObject, NSApplicationDelegate {
         display.onCursor = { [weak self] scanout, cursor in
             self?.windows[Int(scanout)]?.view.setCursor(cursor)
         }
+        display.onCursorMove = { [weak self] scanout in self?.cursorMoved(Int(scanout)) }
         display.start()
         boot()
         if trackpadSize != nil {
@@ -239,6 +246,12 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.cameBack()
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                          object: nil, queue: .main) { [weak self] n in
+            guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  a != NSRunningApplication.current else { return }
+            self?.lastMacApp = a
         }
         // The guest's counter stopped while the Mac slept; its agent sets
         // the clock again.
@@ -573,6 +586,7 @@ final class App: NSObject, NSApplicationDelegate {
         let pacer = Pacer(scanout: UInt32(slot), view: win.view) { [weak self] in self?.control.send($0) }
         pacers[slot] = pacer
         win.view.overlay.show(capture.on)
+        win.view.onHover = { [weak self] in self?.hovered(slot) }
         display.setLayer(win.view.tiles, pacer: pacer, overlay: win.view.overlay, for: UInt32(slot))
         windows[slot] = win
         showHUD(slot)

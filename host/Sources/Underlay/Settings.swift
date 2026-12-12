@@ -35,6 +35,20 @@ final class SettingsModel: ObservableObject {
     @Published var followScrolling: Bool { didSet { d.set(followScrolling, forKey: "followScrolling"); onPrefs() } }
     @Published var guestSleepsMac: Bool { didSet { d.set(guestSleepsMac, forKey: "guestSleepsMac") } }
     @Published var hud: Bool { didSet { d.set(hud, forKey: "hud"); onHUD() } }
+    @Published var linuxDisplay = Screens.chosen {
+        didSet {
+            guard linuxDisplay != Screens.chosen else { return }
+            Screens.chosen = linuxDisplay
+            Screens.chosenName = NSScreen.screens.first { Screens.uuid($0) == linuxDisplay }?.localizedName ?? ""
+            onScreens()
+        }
+    }
+    /// The Mac's displays, by UUID and name, as the settings offer them.
+    @Published var displays = SettingsModel.attachedDisplays()
+
+    static func attachedDisplays() -> [(id: String, name: String)] {
+        NSScreen.screens.map { (Screens.uuid($0), $0.localizedName) }
+    }
     @Published var startAtLogin: Bool { didSet { if startAtLogin != Config.startAtLogin { Config.startAtLogin = startAtLogin } } }
 
     @Published var keysAllowed = Permissions.keys
@@ -52,6 +66,7 @@ final class SettingsModel: ObservableObject {
 
     var onPrefs: () -> Void = {}
     var onHUD: () -> Void = {}
+    var onScreens: () -> Void = {}
     var onRestart: () -> Void = {}
     var onLogs: () -> Void = {}
     /// Shut the running machine down and open the app on this one.
@@ -94,6 +109,8 @@ final class SettingsModel: ObservableObject {
         if mic != microphone { microphone = mic }
         let used = Config.diskUsedBytes
         if used != diskUsed { diskUsed = used }
+        let shown = SettingsModel.attachedDisplays()
+        if shown.map(\.id) != displays.map(\.id) { displays = shown }
         let h = d.bool(forKey: "hud")
         if h != hud { hud = h }
         let all = Machines.all
@@ -272,6 +289,19 @@ private struct MachineTab: View {
                 } label: {
                     Text("Disk")
                     Text("\(Config.gigabytes(model.diskUsed)) used on the Mac. It can grow, not shrink.")
+                }
+            }
+            Section {
+                Picker(selection: $model.linuxDisplay) {
+                    Text("The built-in and an external display").tag("")
+                    ForEach(model.displays, id: \.id) { d in Text(d.name).tag(d.id) }
+                    if !model.linuxDisplay.isEmpty, !model.displays.contains(where: { $0.id == model.linuxDisplay }) {
+                        Text("\(Screens.chosenName.isEmpty ? "A display" : Screens.chosenName) (not connected)")
+                            .tag(model.linuxDisplay)
+                    }
+                } label: {
+                    Text("Linux shows on")
+                    Text("The other displays stay the Mac's; the pointer goes across the edges between them.")
                 }
             }
             EncryptionSection(model: model)

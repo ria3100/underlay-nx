@@ -163,6 +163,7 @@ extension App: NSMenuDelegate {
             let s = SettingsWindow()
             s.model.onPrefs = { [weak self] in self?.prefs.resend() }
             s.model.onHUD = { [weak self] in self?.windows.keys.forEach { self?.showHUD($0) } }
+            s.model.onScreens = { [weak self] in self?.syncScreens() }
             s.model.onRestart = { [weak self] in self?.restartGuest() }
             s.model.onLogs = { [weak self] in self?.showLogs() }
             s.model.onOpen = { [weak self] in self?.open(machine: $0) }

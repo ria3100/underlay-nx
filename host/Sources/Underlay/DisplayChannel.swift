@@ -25,6 +25,8 @@ final class DisplayChannel {
     /// Called on the main thread when the guest sets a scanout's cursor
     /// (pixels, with the hot spot) or hides it (nil).
     var onCursor: ((_ scanout: UInt32, _ cursor: (image: CGImage, hot: CGPoint)?) -> Void)?
+    /// Called on the main thread when the guest moves a scanout's cursor.
+    var onCursorMove: ((_ scanout: UInt32) -> Void)?
     /// Called on the channel's queue for every frame shown.
     var onFrame: ((_ scanout: UInt32, _ generation: UInt32, _ index: UInt32, _ seq: UInt64) -> Void)?
     let trace = FrameTrace()
@@ -190,6 +192,7 @@ final class DisplayChannel {
             let scanout = u32(buf, 24)
             let x = buf.loadUnaligned(fromByteOffset: 28, as: Int32.self), y = buf.loadUnaligned(fromByteOffset: 32, as: Int32.self)
             overlay(scanout)?.move(x: x, y: y)
+            if let moved = onCursorMove { DispatchQueue.main.async { moved(scanout) } }
             if trace.isOn { trace.cursor(scanout: scanout, recvNs: received, appliedNs: uptimeNs()) }
         default:
             NSLog("display channel: unknown message %d", h.msgh_id)
