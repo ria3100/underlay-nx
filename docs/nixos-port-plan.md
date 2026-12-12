@@ -176,3 +176,4 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 | CLI 名・一時ファイル等の接頭辞 | `underlay-nx` |
 | Mac 側の開発環境 | flake の devShell（`nix develop`）。Homebrew は使わない |
 | ゲストのメモリ | virtio-balloon の free page reporting（REPLACE モード）で、ゲストが空けたメモリを Mac に返す |
+| ゲストのファイルキャッシュ | メモリの 25% まで。超えた分は 30 秒ごとに memory.reclaim で回収する |
