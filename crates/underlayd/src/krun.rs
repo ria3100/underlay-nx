@@ -176,10 +176,15 @@ pub struct krun_input_event_provider {
     pub vtable: krun_input_event_provider_vtable,
 }
 
+/// KRUN_FREE_PAGE_REPORTING_MODE_REPLACE: freed guest pages are replaced
+/// with fresh memory, which releases them on macOS.
+pub const FREE_PAGE_REPORTING_MODE_REPLACE: u32 = 1;
+
 unsafe extern "C" {
     pub fn krun_set_log_level(level: u32) -> i32;
     pub fn krun_create_ctx() -> i32;
     pub fn krun_set_vm_config(ctx: u32, vcpus: u8, ram_mib: u32) -> i32;
+    pub fn krun_set_balloon_free_page_reporting_mode(ctx: u32, mode: u32) -> i32;
     pub fn krun_set_gpu_options2(ctx: u32, virgl_flags: u32, shm_size: u64) -> i32;
     pub fn krun_add_display(ctx: u32, width: u32, height: u32) -> i32;
     pub fn krun_display_set_refresh_rate(ctx: u32, display: u32, hz: u32) -> i32;

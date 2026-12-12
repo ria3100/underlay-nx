@@ -174,3 +174,5 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 | アプリ名 | `Underlay NX` |
 | バンドル ID | `io.github.ria3100.underlay-nx` |
 | CLI 名・一時ファイル等の接頭辞 | `underlay-nx` |
+| Mac 側の開発環境 | flake の devShell（`nix develop`）。Homebrew は使わない |
+| ゲストのメモリ | virtio-balloon の free page reporting（REPLACE モード）で、ゲストが空けたメモリを Mac に返す |

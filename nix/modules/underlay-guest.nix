@@ -45,7 +45,9 @@ in
     "virtio_gpu.host_vblank=1"
     "virtio_gpu.cursor_hotspot=0"
   ];
-  boot.kernelModules = [ "underlay_power" "virtiofs" ];
+  # virtio_balloon reports the guest's free pages, which underlayd gives
+  # back to macOS (free page reporting).
+  boot.kernelModules = [ "underlay_power" "virtiofs" "virtio_balloon" ];
 
   # virtio-blk, ext4 and vfat are built into the kernel; a VM has no other
   # hardware for the initrd to know.
