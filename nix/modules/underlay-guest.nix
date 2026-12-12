@@ -38,12 +38,20 @@ in
   # file on the Mac, for its size and waits a second for each answer. The
   # virtio_gpu options are on the command line rather than in modprobe.d so
   # they hold however early the module loads.
+  #
+  # SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST goes to PID 1's environment, in
+  # the initrd and after it. systemd starts no mount while the mount table
+  # has changed more than 5 times in a second (the default), and the
+  # credentials each early service mounts and unmounts are more than that:
+  # /sysroot and then /boot each waited out the rest of the second, 1.7 s
+  # of a 3.7 s boot.
   boot.kernelParams = [
     "console=hvc0"
     "quiet"
     "TERM=dumb"
     "virtio_gpu.host_vblank=1"
     "virtio_gpu.cursor_hotspot=0"
+    "SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=32"
   ];
   # virtio_balloon reports the guest's free pages, which underlayd gives
   # back to macOS (free page reporting).

@@ -48,6 +48,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - NixOS が要求するカーネル機能（`system.requiredKernelConfig`）を満たしているかはフェーズ1aで確認し、足りない項目は NixOS 用の追加 config として `nix/` に置く
 - **initrd**: systemd stage-1 initrd を使う。initramfs なしの起動は目標にしない。最適化はモジュールの絞り込みと `underlay-bench boot` での計測で行う。
 - **カーネル引数**: `console=hvc0 quiet TERM=dumb`（Arch 版の起動待ち対策を踏襲）、`virtio_gpu.host_vblank=1 virtio_gpu.cursor_hotspot=0`（modprobe.d ではなく引数で渡し、組み込みでも initrd での早期ロードでも効くようにする）。
+- **マウント監視のレート制限**: `SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=32` をカーネル引数で PID 1 の環境変数として渡す。既定（1 秒に 5 回）では、起動直後のサービスが credentials をマウント・アンマウントするだけで上限に達し、`/sysroot` と `/boot` のマウントがそれぞれ 1 秒の区切りまで待たされるため（起動 3.7 秒のうち 1.7 秒）。
 - **初回はゲスト内でカーネルをビルドさせない**: カーネルと agent はアプリ同梱のキャッシュから入れる（2.10）。その後の更新でカーネルや agent が変わった場合は、ゲスト内でビルドする。
 
 ### 2.4 underlay-agent の NixOS 対応
