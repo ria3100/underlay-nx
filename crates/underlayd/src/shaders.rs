@@ -118,13 +118,14 @@ pub fn start(log: &Path, seeds: &[PathBuf]) {
 fn each<T: Sync>(
     device: &Retained<ProtocolObject<dyn MTLDevice>>,
     items: &[T],
+    workers: usize,
     one: impl Fn(&Retained<ProtocolObject<dyn MTL4Compiler>>, &T) -> Option<()> + Sync,
 ) -> (usize, usize) {
     let next = AtomicUsize::new(0);
     let cold = AtomicUsize::new(0);
     let failed = AtomicUsize::new(0);
     std::thread::scope(|s| {
-        for _ in 0..WORKERS {
+        for _ in 0..workers {
             s.spawn(|| {
                 let Ok(compiler) = device.newCompilerWithDescriptor_error(&MTL4CompilerDescriptor::new()) else {
                     return;
@@ -151,7 +152,7 @@ fn warm(sources: &HashMap<String, PathBuf>, pipelines: &[PathBuf]) {
     let started = Instant::now();
     let Some(device) = MTLCreateSystemDefaultDevice() else { return };
     let files: Vec<&PathBuf> = sources.values().collect();
-    let (cold, failed) = each(&device, &files, |compiler, path| library(compiler, path).map(|_| ()));
+    let (cold, failed) = each(&device, &files, WORKERS, |compiler, path| library(compiler, path).map(|_| ()));
     log::info!(
         "shaders: {} warmed in {} ms, {} not cached before, {} failed",
         files.len(),
@@ -163,9 +164,12 @@ fn warm(sources: &HashMap<String, PathBuf>, pipelines: &[PathBuf]) {
         return;
     }
     // The libraries are in Metal's cache by now, so each pipeline's two
-    // cost little to make again here.
+    // cost little to make again here. One at a time: Metal's driver
+    // (AGXMetalG13X) crashes now and then making render pipelines on
+    // several threads at once, each with a compiler of its own, and the
+    // lot takes a few milliseconds.
     let started = Instant::now();
-    let (cold, failed) = each(&device, pipelines, |compiler, path| pipeline(compiler, path, sources));
+    let (cold, failed) = each(&device, pipelines, 1, |compiler, path| pipeline(compiler, path, sources));
     log::info!(
         "shaders: {} pipelines warmed in {} ms, {} not cached before, {} failed",
         pipelines.len(),
