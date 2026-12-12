@@ -347,8 +347,8 @@ private struct EncryptionSection: View {
                 Text("A passphrase for Linux's disk").font(.headline)
                 Text("It opens the disk when Touch ID or this Mac is not there to. Nothing can recover it: without it and without this Mac's key, what is on the disk is gone.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                SecureField("Passphrase", text: $first)
-                SecureField("Again", text: $second)
+                PasswordField(text: $first, placeholder: "Passphrase", focused: true)
+                PasswordField(text: $second, placeholder: "Again")
                 HStack {
                     Spacer()
                     Button("Cancel") { asking = false; first = ""; second = "" }.keyboardShortcut(.cancelAction)

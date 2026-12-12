@@ -407,9 +407,9 @@ private struct Account: View {
         Rows {
             field("Name") { TextField("", text: $model.name).focused($focus, equals: 0) }
             Hairline()
-            field("Password") { SecureField("", text: $model.password).focused($focus, equals: 1) }
+            field("Password") { PasswordField(text: $model.password, plain: true, fontSize: 13, focused: !model.name.isEmpty) }
             Hairline()
-            field("Once more") { SecureField("", text: $model.again).focused($focus, equals: 2) }
+            field("Once more") { PasswordField(text: $model.again, plain: true, fontSize: 13) }
         }
         Text(model.accountProblem ?? "").font(.system(size: 12)).foregroundStyle(.red).frame(height: 16).padding(.top, 6)
         Toggle(isOn: $model.autologin) {
@@ -421,7 +421,7 @@ private struct Account: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .toggleStyle(.switch).controlSize(.small).padding(.top, 10)
-        .onAppear { focus = model.name.isEmpty ? 0 : 1 }
+        .onAppear { if model.name.isEmpty { focus = 0 } }
     }
 }
 
