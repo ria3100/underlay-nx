@@ -54,7 +54,7 @@ NOTES
 # whenever that commit's workflows are not the default branch's, as they
 # are not on a branch of the fork.
 if [ -z "${GITHUB_ACTIONS:-}" ]; then
-    git tag "$tag" HEAD
+    git tag -m "Underlay NX $version ($head)" "$tag" HEAD
     git push -q origin "refs/tags/$tag"
 fi
 gh release create "$tag" "$dmg" --verify-tag --title "Underlay NX $version ($head)" \
