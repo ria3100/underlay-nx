@@ -62,6 +62,10 @@ in
     device = "/dev/disk/by-label/root";
     fsType = "ext4";
     autoResize = true;
+    # Deleted files give their space back to the Mac at once: the disk is a
+    # sparse file there. A build's temporary files can be several times the
+    # image it makes, which the weekly fstrim would return only days later.
+    options = [ "discard" ];
   };
   fileSystems."/boot" = {
     device = "/dev/disk/by-label/ESP";
