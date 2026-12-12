@@ -49,6 +49,6 @@ fn has_account() -> bool {
     std::fs::read_to_string("/etc/passwd").is_ok_and(|p| {
         p.lines()
             .filter_map(|l| l.split(':').nth(2)?.parse::<u32>().ok())
-            .any(|uid| (1000..60000).contains(&uid))
+            .any(|uid| crate::distro::user_ids().contains(&uid))
     })
 }

@@ -1,33 +1,48 @@
 // The Linux system of a new machine, where the bundle carries no image of
 // it: the bundle has the image builder instead (a kernel, the builder's
-// initramfs and its script, guest/image/), and the app runs it in a VM of
-// its own against an empty disk. The builder downloads Arch Linux ARM,
-// checks its signature, updates it and installs the app's packages, as
-// dist/build-image.sh has it do for a development image. The app is some
-// 500 MB smaller for it, and the system is current when it is made.
+// initramfs and its script), and the app runs it in a VM of its own
+// against an empty disk. The app is some 500 MB smaller for it, and the
+// system is current when it is made.
+//
+// Arch Linux ARM's builder (guest/image/) downloads Arch Linux ARM, checks
+// its signature, updates it and installs the app's packages, as
+// dist/build-image.sh has it do for a development image:
 //
 //   Contents/Resources/builder/Image.lzfse      the kernel, packed
 //   Contents/Resources/builder/builder.img      the builder's initramfs
 //   Contents/Resources/builder/build-image.sh   what the builder runs
 //
-// The result is kept as base.img beside the machines, so the next machine
-// is a copy of it (a clone, on APFS) and needs no network, and is made
-// anew once it is a month old: Arch's keys and mirrors move on.
+// NixOS's (nix/image/) fetches a system Underlay NX built, the latest
+// release's or the one the app names, from binary caches:
+//
+//   Contents/Resources/nixos/builder/Image.lzfse, builder.img, build-image.sh
+//   Contents/Resources/nixos/builder/manifest.tar   the app's system
+//   Contents/Resources/nixos/builder/cache/         optional: its paths no
+//                                                   public cache has
+//
+// The result is kept as base.img (base-nixos.img) beside the machines, so
+// the next machine is a copy of it (a clone, on APFS) and needs no
+// network, and is made anew once it is a month old: Arch's keys and
+// mirrors move on, and NixOS's releases.
 import Foundation
 
 enum ImageBuild {
-    private static var dir: URL { Bundled.contents.appendingPathComponent("Resources/builder") }
-    private static var kernel: URL { dir.appendingPathComponent("Image.lzfse") }
-    private static var initrd: URL { dir.appendingPathComponent("builder.img") }
-    private static var script: URL { dir.appendingPathComponent("build-image.sh") }
+    private static func dir(_ d: Distro) -> URL {
+        Bundled.contents.appendingPathComponent(d == .arch ? "Resources/builder" : "Resources/nixos/builder")
+    }
+    private static func kernel(_ d: Distro) -> URL { dir(d).appendingPathComponent("Image.lzfse") }
+    private static func initrd(_ d: Distro) -> URL { dir(d).appendingPathComponent("builder.img") }
+    private static func script(_ d: Distro) -> URL { dir(d).appendingPathComponent("build-image.sh") }
+    private static func manifest(_ d: Distro) -> URL { dir(d).appendingPathComponent("manifest.tar") }
+    private static func cache(_ d: Distro) -> URL { dir(d).appendingPathComponent("cache") }
 
-    static var available: Bool {
+    static func available(_ d: Distro) -> Bool {
         let fm = FileManager.default
-        return fm.fileExists(atPath: kernel.path) && fm.fileExists(atPath: initrd.path)
-            && fm.fileExists(atPath: script.path)
+        return fm.fileExists(atPath: kernel(d).path) && fm.fileExists(atPath: initrd(d).path)
+            && fm.fileExists(atPath: script(d).path) && (d == .arch || fm.fileExists(atPath: manifest(d).path))
     }
 
-    static var base: URL { Bundled.support.appendingPathComponent("base.img") }
+    static func base(_ d: Distro) -> URL { Bundled.support.appendingPathComponent(d == .arch ? "base.img" : "base-nixos.img") }
 
     /// A base this old is made again when a machine is next made.
     private static let fresh: TimeInterval = 30 * 24 * 3600
@@ -54,20 +69,21 @@ enum ImageBuild {
     /// A new disk at `disk`: a copy of the base, which is built first if
     /// there is none or it is old. Blocks until done; `progress` gets how
     /// far (0 to 1) and what is happening.
-    static func make(_ disk: URL, progress: ((Double, String) -> Void)?) throws {
+    static func make(_ disk: URL, distro: Distro, progress: ((Double, String) -> Void)?) throws {
         let fm = FileManager.default
+        let base = base(distro)
         try fm.createDirectory(at: Bundled.support, withIntermediateDirectories: true)
         let made = (try? fm.attributesOfItem(atPath: base.path)[.modificationDate]) as? Date
         if made.map({ Date().timeIntervalSince($0) > fresh }) ?? true {
             let partial = base.appendingPathExtension("partial")
             try? fm.removeItem(at: partial)
             do {
-                try build(to: partial, progress: progress)
+                try build(to: partial, distro: distro, progress: progress)
                 try? fm.removeItem(at: base)
                 try fm.moveItem(at: partial, to: base)
             } catch {
                 try? fm.removeItem(at: partial)
-                // An old base still makes a machine, one `pacman -Syu` behind.
+                // An old base still makes a machine, one update behind.
                 guard made != nil else { throw error }
                 NSLog("Underlay: no new base image (%@); using the one there is", error.localizedDescription)
             }
@@ -77,7 +93,7 @@ enum ImageBuild {
         try fm.copyItem(at: base, to: disk)
     }
 
-    private static func build(to dst: URL, progress: ((Double, String) -> Void)?) throws {
+    private static func build(to dst: URL, distro: Distro, progress: ((Double, String) -> Void)?) throws {
         let fm = FileManager.default
         // Named as Bundled.sweepStale expects, so a build the app did not
         // outlive is cleaned up with its gvproxy.
@@ -88,16 +104,21 @@ enum ImageBuild {
         defer { try? fm.removeItem(at: work) }
 
         progress?(0, "Getting ready")
-        var packages = 0
-        for name in (try? fm.contentsOfDirectory(atPath: Bundled.repo.path)) ?? []
-        where name.contains(".pkg.tar.") && !name.hasSuffix(".sig") && !name.contains("-headers-") {
-            try fm.copyItem(at: Bundled.repo.appendingPathComponent(name), to: pkgs.appendingPathComponent(name))
-            packages += 1
+        switch distro {
+        case .arch:
+            var packages = 0
+            for name in (try? fm.contentsOfDirectory(atPath: Bundled.repo.path)) ?? []
+            where name.contains(".pkg.tar.") && !name.hasSuffix(".sig") && !name.contains("-headers-") {
+                try fm.copyItem(at: Bundled.repo.appendingPathComponent(name), to: pkgs.appendingPathComponent(name))
+                packages += 1
+            }
+            guard packages > 0 else { throw failure("the app has no guest packages") }
+        case .nixos:
+            try fm.copyItem(at: manifest(distro), to: work.appendingPathComponent("share/manifest.tar"))
         }
-        guard packages > 0 else { throw failure("the app has no guest packages") }
-        try fm.copyItem(at: script, to: work.appendingPathComponent("share/build-image.sh"))
+        try fm.copyItem(at: script(distro), to: work.appendingPathComponent("share/build-image.sh"))
         let image = work.appendingPathComponent("Image")
-        try ImagePack.unpack(kernel, to: image)
+        try ImagePack.unpack(kernel(distro), to: image)
 
         let sock = work.appendingPathComponent("net.sock")
         let gvproxy = Process()
@@ -125,10 +146,11 @@ enum ImageBuild {
         try? fm.removeItem(at: console)
         let vm = Process()
         vm.executableURL = Bundled.underlayd
-        vm.arguments = ["--kernel", image.path, "--initrd", initrd.path, "--cmdline", "console=hvc0 quiet",
+        vm.arguments = ["--kernel", image.path, "--initrd", initrd(distro).path, "--cmdline", "console=hvc0 quiet",
                         "--disk", dst.path, "--net", sock.path, "--share", "image=\(work.appendingPathComponent("share").path)",
                         "--console", console.path, "--cpus", String(min(4, Bundled.cpus)), "--memory", "4096",
                         "--icd", Bundled.icd.path]
+        if fm.fileExists(atPath: cache(distro).path) { vm.arguments! += ["--share-ro", "cache=\(cache(distro).path)"] }
         vm.standardOutput = FileHandle.nullDevice
         // What underlayd says for itself, for when it stops before the
         // installer has a console to write to.
@@ -164,7 +186,7 @@ enum ImageBuild {
             usleep(300_000)
             guard let line = said(read()).last, line != last else { continue }
             last = line
-            if let s = stage(line) { state = s }
+            if let s = distro == .arch ? stage(line) : nixosStage(line) { state = s }
             progress?(state.fraction, state.text)
         }
         let lines = said(read())
@@ -191,7 +213,24 @@ enum ImageBuild {
         }
     }
 
-    /// Where the builder is, from what it last said on the console.
+    /// Where NixOS's builder is, from what it last said on the console.
+    private static func nixosStage(_ line: String) -> (Double, String)? {
+        if line.hasPrefix("partitioning") { return (0.01, "Preparing the disk") }
+        if line.hasPrefix("downloading") { return (0.02, "Downloading NixOS") }
+        if line.hasPrefix("downloaded ") {
+            // "downloaded 123 of 456 paths"
+            let n = line.split(separator: " ").compactMap { Double($0) }
+            guard n.count == 2, n[1] > 0 else { return (0.02, "Downloading NixOS") }
+            return (0.02 + 0.86 * min(1, n[0] / n[1]), "Downloading NixOS · \(Int(n[0])) of \(Int(n[1])) packages")
+        }
+        if line.hasPrefix("installing") { return (0.9, "Installing NixOS") }
+        if line.hasPrefix("boot loader") { return (0.93, "Installing the boot loader") }
+        if line.hasPrefix("system") { return (0.96, "Finishing") }
+        if line == "done" { return (0.99, "Finishing") }
+        return nil
+    }
+
+    /// Where Arch's builder is, from what it last said on the console.
     private static func stage(_ line: String) -> (Double, String)? {
         if line.hasPrefix("partitioning") { return (0.01, "Preparing the disk") }
         if line.hasPrefix("downloading") { return (0.02, "Downloading Arch Linux ARM") }

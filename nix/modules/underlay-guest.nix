@@ -91,6 +91,39 @@ in
     fi
   '';
 
+  # The first user account, and the desktop the app's first run chose
+  # (firstboot.sh). Not stopped or restarted by the switch it starts.
+  systemd.services.underlay-firstboot = {
+    description = "Make the first user account";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "systemd-vconsole-setup.service" "systemd-user-sessions.service" "systemd-growfs-root.service" ];
+    before = [ "getty@tty1.service" ];
+    unitConfig.ConditionPathExists = "!/var/lib/underlay/user-created";
+    restartIfChanged = false;
+    stopIfChanged = false;
+    path = [
+      pkgs.bash pkgs.coreutils pkgs.gawk pkgs.shadow pkgs.getent pkgs.hostname pkgs.git
+      config.nix.package config.system.build.nixos-rebuild config.systemd.package
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${pkgs.bash}/bin/bash ${./firstboot.sh}";
+      StandardInput = "tty";
+      StandardOutput = "tty";
+      StandardError = "inherit";
+      TTYPath = "/dev/tty1";
+      TTYReset = true;
+      TTYVHangup = true;
+    };
+  };
+  users.mutableUsers = true;
+
+  # The sources /etc/nixos/flake.lock names, so the guest evaluates its
+  # configuration without downloading them, at the revision its system was
+  # built from.
+  system.extraDependencies = [ self.outPath self.inputs.nixpkgs.outPath ];
+
   # The agent: power, the clock, the battery, the clipboard, ports and
   # commands for the Mac, mac-open (guest/underlay-agent).
   systemd.services.underlay-agent = {

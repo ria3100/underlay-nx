@@ -7,26 +7,28 @@
 # sources to compile at start. Signed ad hoc; a release signs again with a
 # Developer ID.
 #
-#   dist/bundle.sh [-i disk.img | -k Image -b builder.img] [-n nixos.img]
-#                  [-p packages-dir]
+#   dist/bundle.sh [-i disk.img | -k Image -b builder.img] [-p packages-dir]
+#                  [-n nixos.img | -N nixos-builder-dir [-c nix-cache-dir]]
 #                  [-s shaders-dir] [-o "target/Underlay NX.app"]
 #
 # Run vendor/build.sh and dist/dev-build.sh first. -i packs an image into
 # the bundle, some 500 MB of it. -k and -b put the image builder there
 # instead (the kernel and guest/image/make-builder.sh's initramfs), and the
 # app builds the image on first run from the network, with the packages of
-# -p. -n packs a NixOS image (the flake's images) beside them, for
-# machines set up as NixOS. With none of them the bundle only runs with
-# arguments. Without -p the guest
+# -p. For machines set up as NixOS, -n packs an image (the flake's
+# images) and -N puts the NixOS builder there instead (the flake's
+# nixos-builder: Image, builder.img, build-image.sh, manifest.tar), with
+# -c a binary cache of the paths no public cache has. With none of them
+# the bundle only runs with arguments. Without -p the guest
 # keeps the packages it has. -s takes a shader log (underlayd --shader-log) gathered
 # with the same Mesa; without it a new install compiles shaders as it
 # meets them.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 prefix=$root/target/vendor/prefix
-image= kernel= builder= nixos= packages= shaders= app="$root/target/Underlay NX.app"
-while getopts i:k:b:n:p:s:o: o; do
-    case $o in i) image=$OPTARG ;; n) nixos=$OPTARG ;; k) kernel=$OPTARG ;; b) builder=$OPTARG ;; p) packages=$OPTARG ;; s) shaders=$OPTARG ;; o) app=$OPTARG ;; *) exit 2 ;; esac
+image= kernel= builder= nixos= nixbuilder= nixcache= packages= shaders= app="$root/target/Underlay NX.app"
+while getopts i:k:b:n:N:c:p:s:o: o; do
+    case $o in i) image=$OPTARG ;; n) nixos=$OPTARG ;; N) nixbuilder=$OPTARG ;; c) nixcache=$OPTARG ;; k) kernel=$OPTARG ;; b) builder=$OPTARG ;; p) packages=$OPTARG ;; s) shaders=$OPTARG ;; o) app=$OPTARG ;; *) exit 2 ;; esac
 done
 
 rm -rf "$app"
@@ -188,6 +190,19 @@ if [ -n "$nixos" ]; then
     echo "packing NixOS from $nixos"
     mkdir -p "$c/Resources/nixos"
     "$c/MacOS/Underlay NX" --pack-image "$nixos" "$c/Resources/nixos/disk.img.lzfse"
+fi
+
+if [ -n "$nixbuilder" ]; then
+    echo "NixOS builder from $nixbuilder"
+    d=$c/Resources/nixos/builder
+    mkdir -p "$d"
+    "$c/MacOS/Underlay NX" --pack-image "$nixbuilder/Image" "$d/Image.lzfse"
+    cp "$nixbuilder/builder.img" "$nixbuilder/build-image.sh" "$nixbuilder/manifest.tar" "$d/"
+    chmod u+w "$d"/*
+    if [ -n "$nixcache" ]; then
+        echo "NixOS paths from $nixcache"
+        cp -R "$nixcache" "$d/cache"
+    fi
 fi
 
 if [ -n "$kernel$builder" ]; then

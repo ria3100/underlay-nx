@@ -34,9 +34,9 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 - ビルダーの initramfs は Nix で作り、通常の（動的リンクの）`pkgs.nix` とそのクロージャ、`sfdisk`・`mkfs`・CA 証明書などインストールに必要な道具を入れる。
 - NixOS 用ビルダー (`nix/image/build-image.sh`) の処理:
   1. Arch 版と同じ GPT（ESP 512MiB + arm64 discoverable root `B921B045-…`, ext4）を `sfdisk` で作る。ファイルシステムのラベルは `ESP` / `root`
-  2. GitHub Releases の固定 URL から最新のマニフェスト（toplevel のストアパスと `flake.lock`）を取得する。取得できなければアプリ内蔵のマニフェストを使う
-  3. `nix-store --realise <toplevel> --store /mnt --max-jobs 0` に `cache.nixos.org` と Cachix の両方を substituter として渡し、クロージャ全体を `/mnt/nix/store` に署名検証つきで取得する。`TMPDIR` はディスク上、`SSL_CERT_FILE` と `NIX_CONFIG`（`sandbox = false`、`build-users-group =`）を設定する。`--max-jobs 0` により、キャッシュに無いものがあればビルドせず失敗する
-  4. `nixos-install --system <toplevel> --no-root-passwd --no-channel-copy --no-bootloader` でシステムを有効化する
+  2. GitHub Releases の固定 URL から最新のマニフェスト `nixos-manifest.tar`（toplevel のストアパス、underlay flake のソースのストアパス、`flake.lock`、substituter と公開鍵を書いた `nix.conf`）を取得する。取得できなければアプリ内蔵のマニフェストを使う
+  3. `nix-store --realise <toplevel> --store /mnt --max-jobs 0` にマニフェストの substituter（`cache.nixos.org`、Cachix）と、アプリ同梱のキャッシュ（`Resources/nixos/builder/cache/`、cache.nixos.org に無いパスのみ。Cachix の用意までの代替）を渡し、クロージャ全体を `/mnt/nix/store` に署名検証つきで取得する。`TMPDIR` はディスク上、`SSL_CERT_FILE` と `NIX_CONFIG`（`sandbox = false`、`build-users-group =`）を設定する。`--max-jobs 0` により、キャッシュに無いものがあればビルドせず失敗する
+  4. `nixos-install` は使わず、システムのプロファイル（`system-1-link`）と GC ルートのリンク、`/etc/NIXOS` を作る。有効化は初回起動時の stage 2 が行う
   5. ブートローダはビルダー VM に UEFI が無いため、スクリプトで明示的に設置する。`systemd-bootaa64.efi` を `EFI/BOOT/BOOTAA64.EFI` と `EFI/systemd/` にコピーし、toplevel のエントリを書く（Arch 版と同じ手法）。初回の `nixos-rebuild` 以降は NixOS の systemd-boot 管理に任せる
   6. `/etc/nixos` に `flake.nix` と toplevel に対応する `flake.lock` を書き出し、underlay flake と nixpkgs のソースもストアに入れておく。ゲスト内の評価でネット取得やリビジョンずれが起きないようにする
 - 進捗表示は Arch 版と同じ `underlay-image: ...` 形式。`ImageBuild.swift` の `stage()` に NixOS 用の文言を足す。
@@ -73,11 +73,14 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - `After=systemd-repart.service systemd-growfs-root.service`。8GiB のディスクが広がってからデスクトップを入れる
   - `users.mutableUsers = true`。アカウントは `useradd -U -m -G wheel,networkmanager -s /run/current-system/sw/bin/bash` で作る。`-U` で同名グループ（GID 1000）を作り、`underlayd` の共有フォルダの所有者 `1000:1000` と揃える
   - sudo は NixOS 標準の `wheel` 設定を使う（`/etc/sudoers.d` は書かない）
-  - ホスト名・自動ログインのユーザー・デスクトップは `/etc/nixos/local.nix` に書き出し、`nixos-rebuild switch --no-update-lock-file` を1回実行する
+  - ホスト名・自動ログインのユーザー・デスクトップは `/etc/nixos/local.nix` に書き出し、`nixos-rebuild boot --no-update-lock-file` で作る。切替（`switch-to-configuration switch` と `default.target` の起動）は firstboot の終了後に `systemd-run` で行う。切替が起動する表示マネージャーと tty1 の getty は firstboot の後に並んでおり、firstboot の中で待つと互いに待ち合うため
+  - 一般ユーザーの判定は UID 1000〜29999。NixOS のビルド用ユーザー（`nixbld`）は 30001 以降を使う。agent の判定も同じ
   - firstboot のサービスには `restartIfChanged = false`、`stopIfChanged = false` を付け、切替中に止められないようにする
   - `local.nix` があるので、toplevel は CI のものと完全には一致しない。ゲスト内で発生するのは評価と、軽い derivation（`etc`・toplevel）の生成だけで、パッケージはすべてキャッシュから取得する
 - **デスクトップ**:
   - CI で `plasma` / `hyprland` / `gnome` の toplevel をビルドし、そのクロージャを Cachix に置く
+  - Plasma は Arch 版と同じ範囲にし、`environment.plasma6.excludePackages` で KDE の付属アプリ（kate、okular、elisa など）を外す。Qt5 の連携も入れない
+  - Chromium のフラグは `chromium.override` ではなく、キャッシュ済みのパッケージの前に置く小さなスクリプトで渡す。override はラッパーをゲスト内でビルドさせ、そのためにコンパイラのダウンロードが要るため
   - 起動は表示マネージャーの自動ログインにし、`services.displayManager.autoLogin` で統一する。GNOME は GDM、Plasma と Hyprland は SDDM（Wayland）。Arch 版の `getty` の drop-in と `underlay-session.sh` は移植しない
   - ネットワークは最初から NetworkManager にし、networkd からの切替をなくす
   - GNOME の dconf は `programs.dconf.profiles` で設定する
@@ -108,7 +111,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 - ホスト側のディストリ依存の分岐は `Distro` 型1か所に集約する。
 - データ:
   - `machine.json` に `distro`（`arch` | `nixos`）を追加する。未指定は `arch` とし、既存マシンはそのまま動く
-  - `base.img` はディストリ別、バンドルの `Resources/builder/` もディストリ別のサブディレクトリに分ける
+  - `base.img` はディストリ別（NixOS は `base-nixos.img`）。NixOS のビルダーはバンドルの `Resources/nixos/builder/` に置く（Arch は `Resources/builder/` のまま）
 - 初回起動ウィンドウ:
   - 「ディストリ選択」を追加する
   - 選んだ `Distro` を `prepare` クロージャ（`main.swift:146`）に渡し、`machine.json` に記録してから `Bundled.prepareDisk(distro:)` を呼ぶ

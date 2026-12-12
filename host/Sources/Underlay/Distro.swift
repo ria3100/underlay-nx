@@ -41,8 +41,8 @@ enum Distro: String, Codable, CaseIterable, Identifiable {
     }
 
     /// Whether the bundle can build this system from the network on first
-    /// run. NixOS has no builder yet.
-    var buildable: Bool { self == .arch && ImageBuild.available }
+    /// run.
+    var buildable: Bool { ImageBuild.available(self) }
 
     /// Whether this bundle can set a machine of this system up at all.
     var available: Bool { FileManager.default.fileExists(atPath: packedImage.path) || buildable }

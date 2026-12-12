@@ -66,7 +66,7 @@ struct Options {
                 }
                 do {
                     var shown = ""
-                    try ImageBuild.make(URL(fileURLWithPath: dst)) { fraction, status in
+                    try ImageBuild.make(URL(fileURLWithPath: dst), distro: o.distro) { fraction, status in
                         let line = "\(Int(fraction * 100))% \(status)"
                         if line != shown { shown = line; print(line); fflush(stdout) }
                     }

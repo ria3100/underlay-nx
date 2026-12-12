@@ -93,7 +93,7 @@ enum Bundled {
                 }
             } else if distro.buildable {
                 NSLog("Underlay: building the system for %@", disk.path)
-                try ImageBuild.make(partial, progress: progress)
+                try ImageBuild.make(partial, distro: distro, progress: progress)
             } else {
                 throw NSError(domain: "Underlay", code: 5,
                               userInfo: [NSLocalizedDescriptionKey: "the app has neither a disk image of \(distro.title) nor its builder"])
@@ -204,7 +204,9 @@ enum Bundled {
                                                  withIntermediateDirectories: true)
         var args = ["--disk", disk.path, "--net", net.path, "--icd", icd.path, "--console", consoleLog.path,
                     "--cpus", String(cpus), "--memory", String(memoryMiB)]
-        if FileManager.default.fileExists(atPath: repo.appendingPathComponent("underlay.db").path) {
+        // Arch's packages; NixOS updates from its binary caches.
+        if Machines.current.system == .arch,
+           FileManager.default.fileExists(atPath: repo.appendingPathComponent("underlay.db").path) {
             args += ["--share-ro", "underlay-repo=\(repo.path)"]
         }
         // The Mac's folders the settings share, for /mnt/mac in the guest.

@@ -12,6 +12,12 @@ pub fn nixos() -> bool {
     *NIXOS.get_or_init(|| Path::new("/etc/NIXOS").exists())
 }
 
+/// The user IDs of people's accounts. NixOS gives its build users
+/// (nixbld) 30001 and up, and people's accounts IDs below 30000.
+pub fn user_ids() -> std::ops::Range<u32> {
+    if nixos() { 1000..30000 } else { 1000..60000 }
+}
+
 /// PATH for what the agent starts with an environment of its own making.
 pub fn path() -> &'static str {
     if nixos() { "/run/wrappers/bin:/run/current-system/sw/bin" } else { "/usr/bin" }

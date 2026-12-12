@@ -111,7 +111,7 @@ fn account(name: &str) -> Result<Account> {
     let mut all: Vec<Account> = all.collect();
     let at = if name.is_empty() {
         all.iter()
-            .position(|a| (1000..60000).contains(&a.uid))
+            .position(|a| crate::distro::user_ids().contains(&a.uid))
             .or_else(|| all.iter().position(|a| a.uid == 0))
     } else {
         all.iter().position(|a| a.name == name)
