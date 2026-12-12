@@ -221,6 +221,14 @@ final class App: NSObject, NSApplicationDelegate {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             self?.chord(e) == true ? nil : e
         }
+        // AppKit gives no window the release of a key pressed with Command
+        // (Super in the guest): the guest would hold it, and repeat it,
+        // until it was pressed again.
+        NSEvent.addLocalMonitorForEvents(matching: .keyUp) { e in
+            guard e.modifierFlags.contains(.command), let w = e.window as? ScreenWindow else { return e }
+            w.view.keyUp(with: e)
+            return nil
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.windows.values.forEach { $0.view.input.releaseAll() }
