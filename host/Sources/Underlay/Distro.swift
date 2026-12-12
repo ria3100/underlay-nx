@@ -50,10 +50,6 @@ enum Distro: String, Codable, CaseIterable, Identifiable {
     /// Whether the first run downloads the system rather than unpacking it.
     var downloads: Bool { !FileManager.default.fileExists(atPath: packedImage.path) && buildable }
 
-    /// Whether the app can encrypt this system's disk (DiskLock): the Arch
-    /// guest's initramfs asks the agent for the key; NixOS's does not yet.
-    var encrypts: Bool { self == .arch }
-
     /// Account names the system has for itself.
     func reserves(_ name: String) -> Bool {
         let common = ["root", "bin", "daemon", "mail", "ftp", "http", "nobody", "dbus", "polkitd", "git", "avahi"]

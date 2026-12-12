@@ -8,6 +8,7 @@
 //   blink [fix]             the guest's windows away for three seconds
 //   shot FILE               a picture of the main screen (screencapture)
 //   snap DIR                each screen's newest frame and the guest's cursor, as PNGs
+//   encrypt PASSPHRASE      the settings' Encrypt… for the running machine
 //
 // UNDERLAY_ACCOUNT="NAME PASSWORD [DESKTOP]" beside it is the first run's
 // answer without its window: the account a new disk's first boot makes.
@@ -57,6 +58,7 @@ final class Remote {
         case "keys": app.escape == nil ? app.showEscape() : app.hideEscape()
         case "snap" where w.count == 2: app.display.snapshot(to: URL(fileURLWithPath: w[1]))
         case "hud": app.toggleHUD()
+        case "encrypt" where w.count == 2: DiskLock.shared.encrypt(passphrase: w[1])
         case "focus":
             // Whether keys typed now would reach the guest.
             let key = NSApp.keyWindow as? ScreenWindow

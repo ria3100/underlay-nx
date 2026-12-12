@@ -19,6 +19,11 @@
 //! encrypts in place (`cryptsetup reencrypt --encrypt`), which picks up
 //! where it stopped if the machine is switched off in the middle. If it
 //! cannot begin, the machine starts as it was, unencrypted.
+//!
+//! On NixOS the same program runs from a service of the systemd initrd
+//! (nix/modules/underlay-disk.nix), which falls back to systemd-cryptsetup
+//! for the passphrase; `prepare` writes the volume into the configuration
+//! and builds the system rather than the initramfs and the boot entry.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -312,11 +317,6 @@ fn options(old: &str, uuid: &str, partuuid: &str) -> String {
 /// In the running system: everything the next start needs to encrypt the
 /// root partition as volume `uuid` and to open it from then on.
 pub fn prepare(uuid: &str) -> Result<(), String> {
-    // The volume would be opened by mkinitcpio's encrypt hook and named in
-    // systemd-boot's entries by hand, neither of which NixOS has.
-    if crate::distro::nixos() {
-        return Err("encrypting the disk is not supported on NixOS yet".into());
-    }
     if !is_uuid(uuid) {
         return Err("not a volume identifier".into());
     }
@@ -330,6 +330,9 @@ pub fn prepare(uuid: &str) -> Result<(), String> {
     let partuuid = run("blkid", &["-s", "PARTUUID", "-o", "value", &source])
         .filter(|p| is_uuid(p))
         .ok_or("the root filesystem is not on a partition of a GPT disk")?;
+    if crate::distro::nixos() {
+        return prepare_nixos(uuid, &partuuid);
+    }
     for program in ["cryptsetup", "mkinitcpio", "resize2fs", "e2fsck"] {
         if run("sh", &["-c", &format!("command -v {program}")]).is_none() {
             return Err(format!("{program} is not installed"));
@@ -372,6 +375,42 @@ pub fn prepare(uuid: &str) -> Result<(), String> {
     let mut lines: Vec<&str> = current.lines().filter(|l| !l.starts_with("default")).collect();
     lines.insert(0, "default arch-luks.conf");
     write("/boot/loader/loader.conf", lines.join("\n") + "\n")?;
+    let _ = Command::new("sync").status();
+    Ok(())
+}
+
+const NIXOS_DISK: &str = "/etc/nixos/disk.nix";
+
+/// NixOS: the volume goes into the configuration (/etc/nixos/disk.nix, for
+/// nix/modules/underlay-disk.nix), and the system built from it is the one
+/// the next start boots. The build takes the initrd's few new parts from
+/// the network.
+fn prepare_nixos(uuid: &str, partuuid: &str) -> Result<(), String> {
+    let flake = std::fs::read_to_string("/etc/nixos/flake.nix").unwrap_or_default();
+    if !flake.contains("disk.nix") {
+        return Err("/etc/nixos/flake.nix does not take disk.nix into the system".into());
+    }
+    std::fs::write(
+        NIXOS_DISK,
+        format!(
+            "# Written by Underlay NX: the root partition is encrypted as this volume,\n\
+             # or is to be at the next start (nix/modules/underlay-disk.nix).\n\
+             {{\n  underlay.disk.volume = \"{uuid}\";\n  underlay.disk.partition = \"{partuuid}\";\n}}\n"
+        ),
+    )
+    .map_err(|e| format!("{NIXOS_DISK}: {e}"))?;
+    // Out of the agent's sandbox: Nix wants root's home for its caches.
+    let built = Command::new("systemd-run")
+        .args(["--wait", "--collect", "--quiet", "--unit=underlay-disk-prepare", "-p", "StandardOutput=journal"])
+        .arg("--setenv=PATH=/run/wrappers/bin:/run/current-system/sw/bin")
+        .args(["/run/current-system/sw/bin/nixos-rebuild", "boot", "--flake", "/etc/nixos", "--no-update-lock-file"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if !built.is_ok_and(|s| s.success()) {
+        let _ = std::fs::remove_file(NIXOS_DISK);
+        return Err("the system could not be built (journalctl -u underlay-disk-prepare says why)".into());
+    }
     let _ = Command::new("sync").status();
     Ok(())
 }

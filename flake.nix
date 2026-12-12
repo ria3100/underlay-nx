@@ -13,7 +13,7 @@
       # it out by hand.
       nixos = modules: lib.nixosSystem {
         inherit system;
-        modules = [ self.nixosModules.underlay-guest self.nixosModules.underlay-desktop ] ++ modules;
+        modules = [ self.nixosModules.underlay-guest self.nixosModules.underlay-disk self.nixosModules.underlay-desktop ] ++ modules;
       };
 
       # The guest's /etc/nixos/flake.lock: this flake and its nixpkgs, as
@@ -79,6 +79,7 @@
 
       nixosModules.underlay-guest = import ./nix/modules/underlay-guest.nix self;
       nixosModules.underlay-desktop = import ./nix/modules/underlay-desktop.nix;
+      nixosModules.underlay-disk = import ./nix/modules/underlay-disk.nix self;
 
       nixosConfigurations = {
         # The system a new machine starts from: /etc/nixos as the builder

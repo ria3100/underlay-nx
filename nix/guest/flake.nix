@@ -8,7 +8,10 @@
 
   outputs = { underlay, ... }:
     let
-      system = underlay.lib.nixosSystem [ ./configuration.nix ./local.nix ];
+      # disk.nix, once the app's settings have encrypted the disk: the
+      # volume the initrd opens (written by the agent).
+      disk = if builtins.pathExists ./disk.nix then [ ./disk.nix ] else [ ];
+      system = underlay.lib.nixosSystem ([ ./configuration.nix ./local.nix ] ++ disk);
       host = (import ./local.nix).networking.hostName or "underlay";
     in
     {

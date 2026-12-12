@@ -25,7 +25,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - `nix/image/` → NixOS 用ビルダー（initramfs とスクリプト）
   - `nixosConfigurations.{base,plasma,hyprland,gnome}`: 配布するシステム構成
 - flake の input は nixpkgs（`nixos-26.11`）1系統のみ。
-- カーネルと agent は、モジュールが受け取る `pkgs` ではなく **この flake 自身の `packages`** を参照する。ゲスト側の nixpkgs が何であっても、CI がビルドしてキャッシュしたものと同じになる。
+- カーネルと agent は、モジュールが受け取る `pkgs` ではなく **この flake 自身の `packages`** を参照する。ゲスト側の nixpkgs が何であっても、同梱キャッシュに入れたものと同じになる。
 - ゲストの `/etc/nixos/flake.nix` は `inputs.underlay.url = "github:ria3100/underlay-nx"` とし、`inputs.nixpkgs.follows = "underlay/nixpkgs"` で nixpkgs を underlay 側に揃える。`/etc/nixos` は git 管理にせず、`path:` として扱う。
 - Arch 用の `guest/` は残す。upstream 追従時の衝突を減らすため、既存ファイルへの変更は最小限・局所的にする。
 
@@ -35,7 +35,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 - NixOS 用ビルダー (`nix/image/build-image.sh`) の処理:
   1. Arch 版と同じ GPT（ESP 512MiB + arm64 discoverable root `B921B045-…`, ext4）を `sfdisk` で作る。ファイルシステムのラベルは `ESP` / `root`
   2. GitHub Releases の固定 URL から最新のマニフェスト `nixos-manifest.tar`（toplevel のストアパス、underlay flake のソースのストアパス、`flake.lock`、substituter と公開鍵を書いた `nix.conf`）を取得する。取得できなければアプリ内蔵のマニフェストを使う
-  3. `nix-store --realise <toplevel> --store /mnt --max-jobs 0` にマニフェストの substituter（`cache.nixos.org`、Cachix）と、アプリ同梱のキャッシュ（`Resources/nixos/builder/cache/`、cache.nixos.org に無いパスのみ。Cachix の用意までの代替）を渡し、クロージャ全体を `/mnt/nix/store` に署名検証つきで取得する。`TMPDIR` はディスク上、`SSL_CERT_FILE` と `NIX_CONFIG`（`sandbox = false`、`build-users-group =`）を設定する。`--max-jobs 0` により、キャッシュに無いものがあればビルドせず失敗する
+  3. `nix-store --realise <toplevel> --store /mnt --max-jobs 0` にマニフェストの substituter（`cache.nixos.org`）と、アプリ同梱のキャッシュ（`Resources/nixos/builder/cache/`、cache.nixos.org に無いパスのみ）を渡し、クロージャ全体を `/mnt/nix/store` に署名検証つきで取得する。`TMPDIR` はディスク上、`SSL_CERT_FILE` と `NIX_CONFIG`（`sandbox = false`、`build-users-group =`）を設定する。`--max-jobs 0` により、キャッシュに無いものがあればビルドせず失敗する
   4. `nixos-install` は使わず、システムのプロファイル（`system-1-link`）と GC ルートのリンク、`/etc/NIXOS` を作る。有効化は初回起動時の stage 2 が行う
   5. ブートローダはビルダー VM に UEFI が無いため、スクリプトで明示的に設置する。`systemd-bootaa64.efi` を `EFI/BOOT/BOOTAA64.EFI` と `EFI/systemd/` にコピーし、toplevel のエントリを書く（Arch 版と同じ手法）。初回の `nixos-rebuild` 以降は NixOS の systemd-boot 管理に任せる
   6. `/etc/nixos` に `flake.nix` と toplevel に対応する `flake.lock` を書き出し、underlay flake と nixpkgs のソースもストアに入れておく。ゲスト内の評価でネット取得やリビジョンずれが起きないようにする
@@ -48,7 +48,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - NixOS が要求するカーネル機能（`system.requiredKernelConfig`）を満たしているかはフェーズ1aで確認し、足りない項目は NixOS 用の追加 config として `nix/` に置く
 - **initrd**: systemd stage-1 initrd を使う。initramfs なしの起動は目標にしない。最適化はモジュールの絞り込みと `underlay-bench boot` での計測で行う。
 - **カーネル引数**: `console=hvc0 quiet TERM=dumb`（Arch 版の起動待ち対策を踏襲）、`virtio_gpu.host_vblank=1 virtio_gpu.cursor_hotspot=0`（modprobe.d ではなく引数で渡し、組み込みでも initrd での早期ロードでも効くようにする）。
-- **ゲスト内でカーネルをビルドさせない**: CI の成果物を Cachix に push し、モジュールで `nix.settings.extra-substituters` と `extra-trusted-public-keys` を登録する（`substituters` を直接上書きしない）。
+- **初回はゲスト内でカーネルをビルドさせない**: カーネルと agent はアプリ同梱のキャッシュから入れる（2.10）。その後の更新でカーネルや agent が変わった場合は、ゲスト内でビルドする。
 
 ### 2.4 underlay-agent の NixOS 対応
 1つのバイナリで Arch と NixOS の両方に対応する（`/etc/NIXOS` の有無で判定）。変更は upstream にも出せる形にする。
@@ -63,12 +63,16 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - `systemd.tmpfiles.rules` でディレクトリを作る
   - `XDG_DATA_DIRS` に（リスト形式でマージして）追加する
   - agent パッケージを `environment.systemPackages` に入れ、`mac-open` に PATH が通るようにする
-- **ディスク暗号化** (`unlock.rs`): mkinitcpio 前提のため、NixOS では使わない。起動時に毎回呼ばれる `unlock::report()` は NixOS でも失敗しないようにする。`prepare()`（`disk-prepare` コマンド）は NixOS では「未対応」のエラーを返す。
+- **ディスク暗号化** (`unlock.rs`): Arch 版と同じ `unlock`（鍵の取得、初回の暗号化）を、systemd initrd のサービス `underlay-unlock`（`nix/modules/underlay-disk.nix`）から呼ぶ。
+  - `prepare()` は NixOS では `/etc/nixos/disk.nix`（`underlay.disk.volume` と `underlay.disk.partition`）を書き、`nixos-rebuild boot` で次の起動用のシステムを作る。`nixos-rebuild` は agent のサンドボックス外（`systemd-run`）で動かす。ゲストの `flake.nix` は `disk.nix` があればモジュールに加える
+  - 設定があるときだけ、initrd に `dm_crypt`・vsock・agent・cryptsetup・e2fsprogs を入れる。暗号化しないマシンの initrd は変わらない
+  - Mac から鍵が得られなければ `systemd-cryptsetup attach`（`tries=0`）がコンソールでパスフレーズを求める
+  - ルートは暗号化後も `/dev/disk/by-label/root` で参照する。ボリュームを開いた `/dev/mapper/root` に同じラベルのファイルシステムがあるため。暗号化に時間がかかるので、ルートの `x-systemd.device-timeout` は 0（無制限）にする
 
 ### 2.5 ゲスト設定とデスクトップ
 **原則: `/etc` を直接書き換えず、すべて NixOS の設定として宣言し、`nixos-rebuild switch` で反映する。**
 - **nix の設定**: `nix.settings.experimental-features = [ "nix-command" "flakes" ]`。
-- **ファイルシステム**: `fileSystems."/"` は `/dev/disk/by-label/root`、`fileSystems."/boot"` は `/dev/disk/by-label/ESP` で定義する。CI でビルドした toplevel が、どのディスクでもそのまま起動できるようにするため。ESP は NixOS 標準のマウントにし、Arch 版の `underlay-esp.service` は移植しない。
+- **ファイルシステム**: `fileSystems."/"` は `/dev/disk/by-label/root`、`fileSystems."/boot"` は `/dev/disk/by-label/ESP` で定義する。ビルダーが入れた toplevel が、どのディスクでもそのまま起動できるようにするため。ESP は NixOS 標準のマウントにし、Arch 版の `underlay-esp.service` は移植しない。
 - **firstboot**:
   - `After=systemd-repart.service systemd-growfs-root.service`。8GiB のディスクが広がってからデスクトップを入れる
   - `users.mutableUsers = true`。アカウントは `useradd -U -m -G wheel,networkmanager -s /run/current-system/sw/bin/bash` で作る。`-U` で同名グループ（GID 1000）を作り、`underlayd` の共有フォルダの所有者 `1000:1000` と揃える
@@ -76,9 +80,9 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - ホスト名・自動ログインのユーザー・デスクトップは `/etc/nixos/local.nix` に書き出し、`nixos-rebuild boot --no-update-lock-file` で作る。切替（`switch-to-configuration switch` と `default.target` の起動）は firstboot の終了後に `systemd-run` で行う。切替が起動する表示マネージャーと tty1 の getty は firstboot の後に並んでおり、firstboot の中で待つと互いに待ち合うため
   - 一般ユーザーの判定は UID 1000〜29999。NixOS のビルド用ユーザー（`nixbld`）は 30001 以降を使う。agent の判定も同じ
   - firstboot のサービスには `restartIfChanged = false`、`stopIfChanged = false` を付け、切替中に止められないようにする
-  - `local.nix` があるので、toplevel は CI のものと完全には一致しない。ゲスト内で発生するのは評価と、軽い derivation（`etc`・toplevel）の生成だけで、パッケージはすべてキャッシュから取得する
+  - `local.nix` があるので、toplevel はビルダーが入れたものと完全には一致しない。ゲスト内で発生するのは評価と、軽い derivation（`etc`・toplevel）の生成だけで、パッケージはすべてキャッシュから取得する
 - **デスクトップ**:
-  - CI で `plasma` / `hyprland` / `gnome` の toplevel をビルドし、そのクロージャを Cachix に置く
+  - `plasma` / `hyprland` / `gnome` の toplevel のうち cache.nixos.org に無いものは、同梱キャッシュに入れる
   - Plasma は Arch 版と同じ範囲にし、`environment.plasma6.excludePackages` で KDE の付属アプリ（kate、okular、elisa など）を外す。Qt5 の連携も入れない
   - Chromium のフラグは `chromium.override` ではなく、キャッシュ済みのパッケージの前に置く小さなスクリプトで渡す。override はラッパーをゲスト内でビルドさせ、そのためにコンパイラのダウンロードが要るため
   - 起動は表示マネージャーの自動ログインにし、`services.displayManager.autoLogin` で統一する。GNOME は GDM、Plasma と Hyprland は SDDM（Wayland）。Arch 版の `getty` の drop-in と `underlay-session.sh` は移植しない
@@ -104,7 +108,7 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 
 ### 2.6 ゲストのパッケージ更新
 - `underlay-repo` 共有と `sync-repo`（pacman リポジトリ）は NixOS では使わない。アプリは NixOS マシンに `--share-ro underlay-repo` を渡さない。
-- 更新は `nix flake update && nixos-rebuild switch`。nixpkgs は underlay に揃えているので、underlay を更新すれば CI でキャッシュ済みの組み合わせになる。
+- 更新は `nix flake update && nixos-rebuild switch`。nixpkgs は underlay に揃えているので、nixpkgs 由来のパッケージは cache.nixos.org から取得できる。カーネルや agent が変わった場合はゲスト内でビルドする。
 
 ### 2.7 Arch 版との共存（マシンごとにディストリを選ぶ）
 - 1つのアプリで Arch と NixOS の両方を扱い、**マシン作成時にディストリを選ぶ**。
@@ -119,7 +123,6 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
   - 文言（pacman / nix など）と予約ユーザー名（NixOS では `gdm`、`sddm`、`messagebus`、`nscd`、`nixbld*` など）をディストリで出し分ける
 - 設定画面:
   - マシン一覧（`Settings.swift:216-237`）にディストリを表示する
-  - NixOS マシンでは暗号化のセクション（`Settings.swift:298-344`）を「未対応」の表示に差し替える
 - コマンド: `--build-image`（`main.swift:52-64`）とリモート操作の `onboard`（`Remote.swift:41-42`）でディストリを指定できるようにする。
 
 ### 2.8 アプリ名・バンドル ID の分離
@@ -136,31 +139,28 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 - アイコンと配色（現状は Arch のロゴと青）も差し替える。
 
 ### 2.9 CI と配布
-- 既存の Arch ジョブは残し、Nix のジョブを追加する（`ubuntu-24.04-arm`）。
-  - `nix-kernel`: カーネル → Cachix に push。ディスク容量のため他とは分ける
-  - `nix-system`: agent、toplevel（base と各デスクトップ）のクロージャ、NixOS 用ビルダー → Cachix に push。ビルダーは成果物として mac ジョブへ渡す
-- `dist/bundle.sh` は NixOS 用ビルダーも同梱する。
+- 個人用のため、CI は最低限にし、外部サービス（Cachix など）は使わない。
+- NixOS 用ビルダーと同梱キャッシュは、手元（開発用 VM）でビルドして `dist/bundle.sh -N … -c …` で同梱する。
 
 ### 2.10 バイナリキャッシュ
-- **Cachix の公開キャッシュ** `underlay-nx` を使う。
-- 置かれるのは cache.nixos.org に無いもの（カーネル、agent、構成固有の derivation）だけ。リリースに使った toplevel は `cachix pin` で保護し、GC で消えないようにする。
-- 容量を超えたら Cloudflare R2（S3 互換）への移行を検討する。
-- Cachix のアカウント作成と、CI シークレット（認証トークン）の登録は所有者の作業として必要。
+- **アプリに同梱するファイル形式のキャッシュ**（`Resources/nixos/builder/cache/`）を使う。外部のキャッシュサービスは使わない。
+- 置くのは cache.nixos.org に無いもの（カーネル、agent、構成固有の derivation）だけ。システムのクロージャ全体をコピーしてから、cache.nixos.org にあるものを除いて作る。
+- 署名は手元の鍵で行い、ビルダーは同梱の公開鍵（`cache/key.pub`）で検証する。
 
 ## 3. 進め方（フェーズ）
 
 1. **起動確認**
    - 1a: カーネル + 最小 NixOS を `underlayd --kernel --initrd` で直接起動し、ログインプロンプトを出す
    - 1b: Arch と同じ GPT・ラベルのディスクを EDK2 + systemd-boot から起動し、`systemd-repart` と `growfs` による拡張まで確認する。開発用ディスクは `image.repart`（systemd-repart）で作る（`nix/hosts/dev.nix`、`nix build .#dev-image`）。Nix DB はイメージ内の `/nix-path-registration` から初回起動時に読み込む
-   - aarch64-linux のビルドは、Mac の Determinate Nix の Linux builder、または CI で行う
+   - aarch64-linux のビルドは、開発用 VM（NixOS ゲスト）で行う
 2. **agent とゲスト設定**
    - 2a: 画面なしで動く機能（agent、共有フォルダ、時刻、電源、ポート転送、`underlay` CLI、Touch ID）
    - 2b: 開発用イメージに最小のコンポジタを入れ、画面まわり（Venus/Zink、ペーシング、入力、音、クリップボード）を確認する
-3. **CI と Cachix**: カーネル、agent、各デスクトップの toplevel を CI でビルドして Cachix に push する。フェーズ5の検証でゲスト内ビルドを起こさないため、ここで用意する
+3. **CI**: 外部サービスを使わない最低限にする。キャッシュは同梱キャッシュで代える（2.10）
 4. **アプリの分離と共存**: アプリ名・バンドル ID・保存先の分離、`machine.json` の `distro`、ディストリ選択 UI
 5. **ビルダーと初回起動**: NixOS 用ビルダー、firstboot、デスクトップ（Plasma / Hyprland / GNOME）
 6. **配布**: bundle、リリース
-7. **後回し**: NixOS のディスク暗号化（`boot.initrd.luks` + systemd initrd + agent からの鍵取得）、起動の高速化
+7. **ディスク暗号化と起動の高速化**: systemd initrd のサービスから agent の `unlock` を呼ぶ（2.4）
 
 ## 4. 決定事項
 
@@ -171,7 +171,8 @@ macOS 側（Swift アプリ、`underlayd`、libkrun / virglrenderer / KosmicKris
 | nixpkgs | 安定版 `nixos-26.11` |
 | カーネル | upstream の Arch 版と同じソース・パッチ・config |
 | Arch 版との関係 | 共存。マシンごとに選ぶ |
-| バイナリキャッシュ | Cachix の公開キャッシュ `underlay-nx` |
+| バイナリキャッシュ | アプリ同梱のファイル形式のキャッシュ（cache.nixos.org に無いものだけ）。外部サービスは使わない |
+| CI | 最低限。外部サービスを使わない |
 | 表示マネージャー | GNOME は GDM、Plasma と Hyprland は SDDM。自動ログインで起動 |
 | ファイルシステムの参照 | ラベル（`root` / `ESP`） |
 | アプリ名 | `Underlay NX` |

@@ -274,14 +274,7 @@ private struct MachineTab: View {
                     Text("\(Config.gigabytes(model.diskUsed)) used on the Mac. It can grow, not shrink.")
                 }
             }
-            if Machines.current.system.encrypts {
-                EncryptionSection(model: model)
-            } else {
-                Section("Encryption") {
-                    Text("\(Machines.current.system.title) disks cannot be encrypted from \(Product.name) yet.")
-                        .foregroundStyle(.secondary)
-                }
-            }
+            EncryptionSection(model: model)
             Section {
                 Toggle("Open \(Product.name) when I log in", isOn: $model.startAtLogin)
             }
