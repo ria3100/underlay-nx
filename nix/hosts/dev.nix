@@ -33,9 +33,22 @@ in
     isNormalUser = true;
     uid = 1000;
     group = "dev";
-    extraGroups = [ "wheel" ];
+    extraGroups = [ "wheel" "video" "input" ];
     initialPassword = "dev";
   };
+
+  # A small Wayland desktop for checking the display path (phase 2b): sway,
+  # started by a login on the first console, which logs dev in by itself.
+  # The Vulkan and GL tools show whether Venus and Zink are in use.
+  programs.sway.enable = true;
+  services.getty.autologinUser = "dev";
+  environment.loginShellInit = ''
+    if [ -z "''${WAYLAND_DISPLAY:-}" ] && [ "''${XDG_VTNR:-}" = 1 ] && [ "$(id -u)" = 1000 ]; then
+      exec sway > "$HOME/sway.log" 2>&1
+    fi
+  '';
+  environment.systemPackages = with pkgs; [ foot vulkan-tools mesa-demos wl-clipboard ];
+  security.polkit.enable = true;
 
   # The same layout the app's builders make: an ESP and an arm64 root of
   # the discoverable type, labelled as fileSystems expects.
