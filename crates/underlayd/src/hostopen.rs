@@ -29,7 +29,7 @@ const APART: Duration = Duration::from_millis(300);
 pub fn listen(shares: Vec<(String, PathBuf)>, apps: Option<PathBuf>) -> Result<PathBuf> {
     let apps = apps.map(|dir| read_apps(&dir)).unwrap_or_default();
     log::info!("host-open: {} of the Mac's applications", apps.len());
-    let path = std::env::temp_dir().join(format!("underlay-{}-open.sock", std::process::id()));
+    let path = std::env::temp_dir().join(format!("{}-{}-open.sock", underlay_proto::PREFIX, std::process::id()));
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).with_context(|| format!("listening at {}", path.display()))?;
     std::thread::Builder::new()

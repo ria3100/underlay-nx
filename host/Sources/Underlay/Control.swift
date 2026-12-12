@@ -12,7 +12,7 @@ final class Control {
     init() throws {
         // One path per boot: the previous socket's deinit unlinks its own.
         Control.boots += 1
-        path = (NSTemporaryDirectory() as NSString).appendingPathComponent("underlay-\(getpid())-\(Control.boots).sock")
+        path = (NSTemporaryDirectory() as NSString).appendingPathComponent("\(Product.prefix)-\(getpid())-\(Control.boots).sock")
         unlink(path)
         listenFD = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()

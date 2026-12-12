@@ -150,7 +150,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 500),
                           styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
-        window.title = "Underlay"
+        window.title = Product.name
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -338,7 +338,7 @@ private struct Welcome: View {
     var body: some View {
         VStack(spacing: 0) {
             Mark(size: 112)
-            Text("Underlay").font(.system(size: 28, weight: .semibold)).padding(.top, 18)
+            Text(Product.name).font(.system(size: 28, weight: .semibold)).padding(.top, 18)
             Text("Arch Linux on your Mac, full screen,\nas if it were installed on it.")
                 .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(3)
                 .padding(.top, 8)
@@ -450,7 +450,7 @@ private struct PermissionsPage: View {
             if model.askedKeys && !model.keysAllowed {
                 VStack(alignment: .leading, spacing: 5) {
                     step(1, "In the question macOS shows, choose Open System Settings.")
-                    step(2, "Turn on the switch beside Underlay. It is off, even if it was on for an earlier copy.")
+                    step(2, "Turn on the switch beside \(Product.name). It is off, even if it was on for an earlier copy.")
                     step(3, "Come back. This page notices by itself.")
                 }
                 .padding(.horizontal, 14).padding(.bottom, 14)
@@ -547,7 +547,7 @@ private struct Keys: View {
     }
 
     var body: some View {
-        Heading("Keys", "Every key goes to Linux, ⌘Q too. These stay with Underlay. Hold ⌃⌥⌘ and it shows them.")
+        Heading("Keys", "Every key goes to Linux, ⌘Q too. These stay with \(Product.name). Hold ⌃⌥⌘ and it shows them.")
         Rows {
             row("H", "macOS, and back")
             Hairline()

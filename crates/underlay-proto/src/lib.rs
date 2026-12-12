@@ -16,6 +16,11 @@
 //! A third channel, between `underlayd` and the agent in the guest, is
 //! described in [`agent`].
 
+/// What the Mac's temporary files and sockets begin with, and the command's
+/// name: Underlay NX beside Underlay on the same Mac (docs/nixos-port-plan.md,
+/// 2.8). The Swift side has it as `Product.prefix`.
+pub const PREFIX: &str = "underlay-nx";
+
 pub mod agent;
 pub mod clip;
 pub mod display;

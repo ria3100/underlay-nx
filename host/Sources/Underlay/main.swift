@@ -681,7 +681,7 @@ final class App: NSObject, NSApplicationDelegate {
             NSApp.activate()
             let alert = NSAlert()
             alert.messageText = "The guest is already running"
-            alert.informativeText = "Another program is using the guest's disk. Quit it, then open Underlay again."
+            alert.informativeText = "Another program is using the guest's disk. Quit it, then open \(Product.name) again."
             alert.runModal()
         }
         vmGone()

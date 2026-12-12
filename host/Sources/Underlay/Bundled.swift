@@ -34,7 +34,7 @@ enum Bundled {
 
     static var underlayd: URL { contents.appendingPathComponent("Helpers/underlayd") }
     static var gvproxy: URL { contents.appendingPathComponent("Helpers/gvproxy") }
-    static var command: URL { contents.appendingPathComponent("Helpers/underlay") }
+    static var command: URL { contents.appendingPathComponent("Helpers/\(Product.prefix)") }
     static var icd: URL { contents.appendingPathComponent("Resources/vulkan/kosmickrisp_icd.json") }
     static var packedImage: URL { contents.appendingPathComponent("Resources/disk.img.lzfse") }
     static var repo: URL { contents.appendingPathComponent("Resources/repo") }
@@ -44,7 +44,7 @@ enum Bundled {
         // For trying a bundle beside an installed one.
         if let dir = ProcessInfo.processInfo.environment["UNDERLAY_SUPPORT"] { return URL(fileURLWithPath: dir) }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Underlay")
+        return base.appendingPathComponent(Product.name)
     }
 
     static var disk: URL { Machines.current.disk }
@@ -52,7 +52,7 @@ enum Bundled {
     /// The guest's serial console, for when the screen shows nothing useful.
     static var consoleLog: URL {
         let base = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Logs/Underlay/console.log")
+        return base.appendingPathComponent("Logs/\(Product.name)/console.log")
     }
 
     /// What underlayd logged in its last run.
@@ -112,7 +112,7 @@ enum Bundled {
     /// on the Mac reaches into the guest.
     static func startNetwork() throws -> (Process, URL) {
         sweepStale()
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("underlay-\(getpid())")
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(Product.prefix)-\(getpid())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let sock = dir.appendingPathComponent("net.sock")
@@ -145,8 +145,8 @@ enum Bundled {
     static func sweepStale() {
         let tmp = NSTemporaryDirectory()
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: tmp) else { return }
-        for name in names where name.hasPrefix("underlay-") {
-            let rest = name.dropFirst("underlay-".count)
+        for name in names where name.hasPrefix("\(Product.prefix)-") {
+            let rest = name.dropFirst(Product.prefix.count + 1)
             guard let pid = Int32(rest.prefix { $0.isNumber }), pid != getpid(),
                   kill(pid, 0) != 0, errno == ESRCH else { continue }
             let path = (tmp as NSString).appendingPathComponent(name)
@@ -159,8 +159,8 @@ enum Bundled {
         }
     }
 
-    /// Where the `underlay` command is linked for the terminal to find.
-    static let commandLink = URL(fileURLWithPath: "/usr/local/bin/underlay")
+    /// Where the command is linked for the terminal to find.
+    static let commandLink = URL(fileURLWithPath: "/usr/local/bin/\(Product.prefix)")
 
     static var commandInstalled: Bool {
         (try? FileManager.default.destinationOfSymbolicLink(atPath: commandLink.path)) == command.path

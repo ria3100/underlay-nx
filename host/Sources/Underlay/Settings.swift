@@ -152,7 +152,7 @@ final class SettingsModel: ObservableObject {
 
     func open(_ m: Machine) {
         let running = machines.first { $0.id == current }?.name ?? "Linux"
-        let text = booted == nil ? "Underlay opens again on \(m.name)." : "\(running) shuts down first, then Underlay opens again on \(m.name)."
+        let text = booted == nil ? "\(Product.name) opens again on \(m.name)." : "\(running) shuts down first, then \(Product.name) opens again on \(m.name)."
         guard ask("Open \(m.name)?", text, button: "Open") != nil else { return }
         onOpen(m)
     }
@@ -276,7 +276,7 @@ private struct MachineTab: View {
             }
             EncryptionSection(model: model)
             Section {
-                Toggle("Open Underlay when I log in", isOn: $model.startAtLogin)
+                Toggle("Open \(Product.name) when I log in", isOn: $model.startAtLogin)
             }
             RestartNote(model: model)
         }
@@ -445,7 +445,7 @@ private struct SharingTab: View {
                 }
                 Toggle(isOn: $model.mediaInLinux) {
                     Text("What plays on the Mac shows in Linux")
-                    Text("Spotify and Music appear as a player there, for its media keys and panels. macOS asks once before Underlay may control each.")
+                    Text("Spotify and Music appear as a player there, for its media keys and panels. macOS asks once before \(Product.name) may control each.")
                 }
                 Toggle(isOn: $model.touchID) {
                     Text("Touch ID answers Linux's password prompts")
@@ -530,7 +530,7 @@ private struct KeysTab: View {
                 key("Q", "Shut Linux down and quit")
                 key("F", "Frame rate and stutter")
             } header: {
-                Text("Keys that stay with Underlay")
+                Text("Keys that stay with \(Product.name)")
             } footer: {
                 Text("Every other key goes to Linux. Hold ⌃⌥⌘ for a moment to see this list over Linux.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -694,7 +694,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Layout.size),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
-        window.title = "Underlay Settings"
+        window.title = "\(Product.name) Settings"
         window.isReleasedWhenClosed = false
         // The window keeps the size given here: left to size it, the hosting
         // controller follows whatever the page under it measures at.

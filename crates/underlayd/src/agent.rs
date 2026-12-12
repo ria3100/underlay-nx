@@ -41,7 +41,7 @@ impl Agent {
     /// temporary directory (named so the app's sweep of dead processes'
     /// sockets removes it).
     pub fn listen() -> Result<&'static Agent> {
-        let path = std::env::temp_dir().join(format!("underlay-{}-agent.sock", std::process::id()));
+        let path = std::env::temp_dir().join(format!("{}-{}-agent.sock", underlay_proto::PREFIX, std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).with_context(|| format!("listening at {}", path.display()))?;
         let agent: &'static Agent = Box::leak(Box::new(Agent {

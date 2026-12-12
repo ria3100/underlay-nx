@@ -2,13 +2,13 @@
 # Packs the app into a disk image to hand out: the app beside a link to
 # /Applications, so installing is one drag.
 #
-#   dist/dmg.sh [-a target/Underlay.app] [-o target/Underlay.dmg]
+#   dist/dmg.sh [-a "target/Underlay NX.app"] [-o target/Underlay-NX.dmg]
 #
 # The disk image inside the app is already compressed, so the image is
 # stored as it is (UDRO) and not compressed a second time.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-app=$root/target/Underlay.app out=$root/target/Underlay.dmg
+app="$root/target/Underlay NX.app" out=$root/target/Underlay-NX.dmg
 while getopts a:o: o; do
     case $o in a) app=$OPTARG ;; o) out=$OPTARG ;; *) exit 2 ;; esac
 done
@@ -20,5 +20,5 @@ trap 'rm -rf "$stage"' EXIT
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 rm -f "$out"
-hdiutil create -quiet -volname Underlay -srcfolder "$stage" -fs HFS+ -format UDRO "$out"
+hdiutil create -quiet -volname "Underlay NX" -srcfolder "$stage" -fs HFS+ -format UDRO "$out"
 echo "built $out ($(du -h "$out" | cut -f1))"

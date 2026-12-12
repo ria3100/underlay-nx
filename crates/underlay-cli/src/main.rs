@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use underlay_proto::exec::{self, Start, Tty};
 
-const USAGE: &str = "usage: underlay [-u USER] [--] [COMMAND [ARGUMENT...]]
+const USAGE: &str = "usage: underlay-nx [-u USER] [--] [COMMAND [ARGUMENT...]]
 
 Runs COMMAND in the running Linux machine, or a login shell without one,
 as the machine's first account or USER. From a folder shared with Linux
@@ -45,7 +45,7 @@ fn main() {
         }
     }
     let Some((conn, socket)) = connect() else {
-        fail("no Linux machine is running (open Underlay first)", 1)
+        fail("no Linux machine is running (open Underlay NX first)", 1)
     };
     // A terminal that does not say its size is taken for the usual one.
     let tty = (std::io::stdin().is_terminal() && std::io::stdout().is_terminal())
@@ -80,12 +80,12 @@ fn main() {
 }
 
 fn fail(why: &str, code: i32) -> ! {
-    eprintln!("underlay: {why}");
+    eprintln!("{}: {why}", underlay_proto::PREFIX);
     std::process::exit(code)
 }
 
 /// The running machine's socket: the one named, or the one in the app's
-/// folder in the temporary directory (`underlay-PID/exec.sock`).
+/// folder in the temporary directory (`underlay-nx-PID/exec.sock`).
 fn connect() -> Option<(UnixStream, PathBuf)> {
     if let Some(path) = std::env::var_os("UNDERLAY_EXEC").map(PathBuf::from) {
         return UnixStream::connect(&path).ok().map(|s| (s, path));
@@ -93,7 +93,7 @@ fn connect() -> Option<(UnixStream, PathBuf)> {
     let entries = std::fs::read_dir(temp_dir()).ok()?;
     entries
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("underlay-"))
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&format!("{}-", underlay_proto::PREFIX)))
         .map(|e| e.path().join("exec.sock"))
         .find_map(|path| UnixStream::connect(&path).ok().map(|s| (s, path)))
 }

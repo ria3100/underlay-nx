@@ -42,7 +42,7 @@ final class FrameTrace {
     private var recording = false
 
     var path: URL {
-        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("underlay-frames-\(getpid()).csv")
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(Product.prefix)-frames-\(getpid()).csv")
     }
 
     var isOn: Bool {

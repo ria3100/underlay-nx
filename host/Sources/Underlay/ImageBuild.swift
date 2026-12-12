@@ -81,7 +81,7 @@ enum ImageBuild {
         let fm = FileManager.default
         // Named as Bundled.sweepStale expects, so a build the app did not
         // outlive is cleaned up with its gvproxy.
-        let work = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("underlay-\(getpid())-build")
+        let work = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(Product.prefix)-\(getpid())-build")
         try? fm.removeItem(at: work)
         let pkgs = work.appendingPathComponent("share/pkgs")
         try fm.createDirectory(at: pkgs, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

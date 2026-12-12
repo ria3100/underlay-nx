@@ -35,7 +35,7 @@ final class DiskLock: ObservableObject {
 
     /// The passphrase of a volume about to be made, until it is.
     private var chosen: [String: Data] = [:]
-    private static let service = "io.github.seg6.underlay.disk"
+    private static let service = "\(Product.identifier).disk"
 
     private static func query(_ volume: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: volume]
@@ -53,7 +53,7 @@ final class DiskLock: ObservableObject {
         var q = query(volume)
         SecItemDelete(q as CFDictionary)
         q[kSecValueData] = key
-        q[kSecAttrLabel] = "Underlay: the key of Linux's disk"
+        q[kSecAttrLabel] = "\(Product.name): the key of Linux's disk"
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 

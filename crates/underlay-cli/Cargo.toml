@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "underlay"
+name = "underlay-nx"
 path = "src/main.rs"
 
 [dependencies]

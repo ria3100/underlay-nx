@@ -59,7 +59,7 @@ fn file_key(path: &Option<PathBuf>) -> Option<String> {
 }
 
 pub fn listen(agent: &'static Agent, files: Files) -> Result<PathBuf> {
-    let path = std::env::temp_dir().join(format!("underlay-{}-disk.sock", std::process::id()));
+    let path = std::env::temp_dir().join(format!("{}-{}-disk.sock", underlay_proto::PREFIX, std::process::id()));
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).with_context(|| format!("listening at {}", path.display()))?;
     std::thread::Builder::new().name("disk-key".into()).spawn(move || {

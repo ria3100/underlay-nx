@@ -73,7 +73,7 @@ enum Suite {
         #[arg(long, default_value = "underlay")]
         label: String,
         /// Starts the guest and stops it on SIGTERM (the app does).
-        #[arg(long, default_value = "target/Underlay.app/Contents/MacOS/Underlay")]
+        #[arg(long, default_value = "target/Underlay NX.app/Contents/MacOS/Underlay NX")]
         command: String,
         /// The guest's serial console, as the command writes it.
         #[arg(long)]
@@ -98,7 +98,7 @@ enum Suite {
         #[arg(long, default_value = "underlay")]
         label: String,
         /// The app, by pid or exact name.
-        #[arg(long, default_value = "Underlay")]
+        #[arg(long, default_value = "Underlay NX")]
         app: String,
     },
     /// Event to screen: posts key presses or pointer motion at the HID level
@@ -113,7 +113,7 @@ enum Suite {
         interval: u32,
         #[arg(long, default_value = "underlay")]
         label: String,
-        #[arg(long, default_value = "Underlay")]
+        #[arg(long, default_value = "Underlay NX")]
         app: String,
         #[arg(long)]
         trace: Option<PathBuf>,
@@ -126,7 +126,7 @@ enum Suite {
         #[arg(long, default_value = "underlay")]
         label: String,
         /// The app, by pid or exact name.
-        #[arg(long, default_value = "Underlay")]
+        #[arg(long, default_value = "Underlay NX")]
         app: String,
         /// Shell command that animates the guest for the whole run; started
         /// before recording and killed after.
@@ -209,7 +209,7 @@ fn main() -> Result<()> {
         } => {
             let console = match console {
                 Some(c) => c,
-                None => PathBuf::from(std::env::var("HOME")?).join("Library/Logs/Underlay/console.log"),
+                None => PathBuf::from(std::env::var("HOME")?).join("Library/Logs/Underlay NX/console.log"),
             };
             let result = boot::run(boot::Options {
                 runs,
