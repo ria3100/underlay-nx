@@ -182,6 +182,35 @@ in
   time.timeZone = lib.mkDefault null;
   services.fstrim.enable = true;
 
+  # The page cache would grow to the whole of the guest's memory and keep
+  # it, from the Mac. Every 30 seconds, the file pages above a share of the
+  # memory (25%, LIMIT_PERCENT) are reclaimed, the least recently used
+  # first; freed, they go back to the Mac (virtio_balloon, free page
+  # reporting). Anonymous memory is left alone: there is no swap.
+  systemd.services.underlay-file-cache = {
+    description = "Keep the page cache within a share of the memory";
+    environment.LIMIT_PERCENT = "25";
+    path = [ pkgs.gawk ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      total=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+      file=$(awk '/^(Active|Inactive)\(file\):/ { s += $2 } END { print s }' /proc/meminfo)
+      excess=$(( file - total * LIMIT_PERCENT / 100 ))
+      # Less than 64 MiB over is not worth a pass.
+      [ "$excess" -gt 65536 ] || exit 0
+      # memory.reclaim says EAGAIN when it got less than asked: not a failure.
+      echo "''${excess}K swappiness=0" > /sys/fs/cgroup/memory.reclaim 2>/dev/null || true
+    '';
+  };
+  systemd.timers.underlay-file-cache = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "1min";
+      OnUnitActiveSec = "30s";
+      AccuracySec = "5s";
+    };
+  };
+
   documentation.enable = lib.mkDefault false;
   programs.command-not-found.enable = lib.mkDefault false;
 
