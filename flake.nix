@@ -29,6 +29,11 @@
         dev-image = self.nixosConfigurations.dev.config.system.build.image;
       };
 
+      # The Mac's tools and libraries for building underlayd, its native
+      # dependencies and the app: `nix develop`.
+      devShells.aarch64-darwin.default =
+        nixpkgs.legacyPackages.aarch64-darwin.callPackage ./nix/devshell.nix { };
+
       nixosModules.underlay-guest = import ./nix/modules/underlay-guest.nix self;
 
       nixosConfigurations = {

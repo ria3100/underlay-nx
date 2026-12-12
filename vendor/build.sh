@@ -9,8 +9,9 @@
 #                bin/gvproxy
 #
 # Usage: vendor/build.sh [libkrun|virglrenderer|mesa|gvproxy ...]
-# Needs Homebrew: meson ninja pkgconf llvm lld libepoxy vulkan-loader
-# vulkan-headers glslang rust go; Python 3 with venv.
+# Needs the flake's devShell (`nix develop`), or Homebrew: meson ninja
+# pkgconf llvm lld libepoxy vulkan-loader vulkan-headers glslang rust go;
+# Python 3 with venv.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +19,10 @@ OUT=$ROOT/target/vendor
 SRC=$OUT/src
 PREFIX=$OUT/prefix
 PATCHES=$ROOT/patches
-BREW=$(brew --prefix)
+# Inside `nix develop` the libraries come through PKG_CONFIG_PATH and
+# LIBRARY_PATH; otherwise from Homebrew.
+BREW=
+[ -n "${IN_NIX_SHELL:-}" ] || BREW=$(brew --prefix)
 
 # Everything is built for the oldest macOS the app runs on, and against that
 # release's SDK when one is installed: a newer SDK offers functions (pipe2,
@@ -71,6 +75,8 @@ checkout() {
 }
 
 python_env() {
+    # The devShell's Python has them already.
+    python3 -c 'import mako, yaml, packaging' 2>/dev/null && return
     if [ ! -x "$OUT/py/bin/python3" ]; then
         say "python: mako, pyyaml, packaging"
         python3 -m venv "$OUT/py"
@@ -85,7 +91,7 @@ build_virglrenderer() {
     local dir=$SRC/virglrenderer
     # Linked to the Vulkan loader rather than dlopen()ing it by bare name,
     # which only searches the system paths and DYLD_* variables.
-    export PKG_CONFIG_PATH=$BREW/opt/vulkan-loader/lib/pkgconfig
+    export PKG_CONFIG_PATH=${BREW:+$BREW/opt/vulkan-loader/lib/pkgconfig:}${PKG_CONFIG_PATH:-}
     if [ ! -f "$dir/build/build.ninja" ]; then
         meson setup "$dir/build" "$dir" --buildtype=release --prefix="$PREFIX" \
             -Dvenus=true -Dvrend=false -Drender-server-mode=thread -Dtests=false \
@@ -103,8 +109,8 @@ build_libkrun() {
     # out (the default feature).
     (
         cd "$dir"
-        export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig
-        export LIBRARY_PATH=$PREFIX/lib:$BREW/lib
+        export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
+        export LIBRARY_PATH=$PREFIX/lib${BREW:+:$BREW/lib}${LIBRARY_PATH:+:$LIBRARY_PATH}
         export RUSTFLAGS="-C link-arg=-Wl,-headerpad_max_install_names"
         cargo build -q --release -p libkrun --no-default-features --features efi,gpu,input,snd
     )
@@ -119,7 +125,7 @@ build_mesa() {
     checkout mesa "$MESA_URL" "$MESA_REV" apply
     python_env
     local dir=$SRC/mesa
-    export PATH=$BREW/opt/llvm/bin:$PATH
+    [ -z "$BREW" ] || export PATH=$BREW/opt/llvm/bin:$PATH
     if [ ! -f "$dir/build/build.ninja" ]; then
         meson setup "$dir/build" "$dir" --buildtype=release -Db_ndebug=true --prefix="$PREFIX" \
             -Dvulkan-drivers=kosmickrisp -Dgallium-drivers= -Dopengl=false \

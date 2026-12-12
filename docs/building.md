@@ -22,11 +22,12 @@ On the Mac:
 
 - Apple silicon and macOS 26 or later
 - Xcode's command-line tools
-- Rust
-- Go
-- Homebrew packages: `meson ninja pkgconf llvm lld libepoxy vulkan-loader
-  vulkan-headers glslang spirv-tools spirv-headers spirv-llvm-translator
-  libclc lua zstd`
+- Nix with flakes. `nix develop` gives a shell with Rust, Go and the
+  libraries below; run the build scripts in it.
+
+Without Nix: Rust, Go and the Homebrew packages `meson ninja pkgconf llvm
+lld libepoxy vulkan-loader vulkan-headers glslang spirv-tools spirv-headers
+spirv-llvm-translator libclc lua zstd`.
 
 For the guest kernel and packages:
 
