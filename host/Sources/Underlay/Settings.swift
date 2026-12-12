@@ -306,7 +306,7 @@ private struct EncryptionSection: View {
                     Text("The disk is not encrypted")
                     Text(room > DiskLock.roomFree
                         ? "Encrypting writes the whole disk once: the Mac needs \(Config.gigabytes(UInt64(room))) free for it, and gets back what Linux does not use."
-                        : "Encrypted, it opens with Touch ID on this Mac, or with a passphrase anywhere.")
+                        : "Encrypted, it opens with Touch ID (or this Mac's password) on this Mac, or with a passphrase anywhere.")
                 }
             case .preparing:
                 LabeledContent { ProgressView().controlSize(.small) } label: { Text("Getting Linux ready to encrypt…") }
@@ -330,7 +330,7 @@ private struct EncryptionSection: View {
                 } label: {
                     Text("The disk is encrypted")
                     Text(lock.hasKey
-                        ? "This Mac's keychain opens it after Touch ID. Without that, and on any other computer, the passphrase does."
+                        ? "This Mac's keychain opens it after Touch ID, or this Mac's password where Touch ID cannot be reached. Without that, and on any other computer, the passphrase does."
                         : "This Mac has no key for it: the passphrase is asked for at each start.")
                 }
             case .failed(let why):

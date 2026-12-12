@@ -1,8 +1,9 @@
 // A machine whose disk is encrypted (LUKS2 in Linux; the agent's `unlock`
 // has the whole of it). The app's part is the keys. The volume has two:
 // a random one kept in this Mac's keychain and given to Linux's initramfs
-// after Touch ID, and a passphrase the person chose, asked for here when
-// the keychain has no key or Touch ID does not answer. The passphrase
+// after Touch ID (or the Mac's password, where no sensor can be reached),
+// and a passphrase the person chose, asked for here when the keychain has
+// no key or the Mac's check does not pass. The passphrase
 // opens the disk anywhere; the keychain's key is this Mac's convenience
 // and can be forgotten.
 //
@@ -162,14 +163,19 @@ final class DiskLock: ObservableObject {
         }
     }
 
-    /// A finger, for the keychain's key. No sensor, none enrolled, or the
-    /// prompt dismissed: no.
+    /// A finger, for the keychain's key; without a sensor to reach (none,
+    /// none enrolled, a closed lid), the Mac's own password or a paired
+    /// Apple Watch. The prompt dismissed: no.
     private func touch(_ done: @escaping (Bool) -> Void) {
         let context = LAContext()
         context.localizedFallbackTitle = ""
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return done(false) }
+        var policy = LAPolicy.deviceOwnerAuthenticationWithBiometrics
+        if !context.canEvaluatePolicy(policy, error: nil) {
+            policy = .deviceOwnerAuthentication
+            guard context.canEvaluatePolicy(policy, error: nil) else { return done(false) }
+        }
         NSApp.activate(ignoringOtherApps: true)
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "unlock Linux's disk") { ok, _ in
+        context.evaluatePolicy(policy, localizedReason: "unlock Linux's disk") { ok, _ in
             DispatchQueue.main.async { done(ok) }
         }
     }
