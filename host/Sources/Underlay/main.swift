@@ -164,11 +164,10 @@ final class App: NSObject, NSApplicationDelegate {
         installMainMenu(true, guest: false)
         let prepare: Onboarding.Prepare? = options.bundled ? { try Bundled.prepareDisk(progress: $0) } : nil
         onboarding = Onboarding(prepare: prepare) { [weak self] account in
-            // The window offered the permission; this version does not
+            // The window offered the permission; this build does not
             // ask again.
             UserDefaults.standard.set(true, forKey: "askedAccessibility")
-            UserDefaults.standard.set(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
-                                      forKey: "askedAccessibilityVersion")
+            UserDefaults.standard.set(Permissions.build, forKey: "askedAccessibilityBuild")
             self?.firstAccount = account
             // The machine's name in the app is the guest's host name.
             if self?.options.bundled == true { self?.firstAccount?.host = Machines.current.hostName }

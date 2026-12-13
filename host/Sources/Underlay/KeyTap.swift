@@ -24,17 +24,17 @@ final class KeyTap {
     }
 
     /// Whether the app may tap keys. Without the permission it asks (System
-    /// Settings, Privacy & Security, Accessibility), once for each version
-    /// of the app: an update can lose a permission that was given, when its
+    /// Settings, Privacy & Security, Accessibility), once for each build of
+    /// the app: an update can lose a permission that was given, when its
     /// signature is not the earlier one's, and macOS says nothing of it.
     /// Having asked once ever would leave that update without its keys and
     /// with the earlier entry still in the list, switched on.
     static func allowed() -> Bool {
         if AXIsProcessTrusted() { return true }
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let build = Permissions.build
         let defaults = UserDefaults.standard
-        if defaults.string(forKey: "askedAccessibilityVersion") != version {
-            defaults.set(version, forKey: "askedAccessibilityVersion")
+        if defaults.string(forKey: "askedAccessibilityBuild") != build {
+            defaults.set(build, forKey: "askedAccessibilityBuild")
             Permissions.askKeys()
         }
         return AXIsProcessTrusted()

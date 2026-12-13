@@ -150,6 +150,22 @@ enum Permissions {
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
+    /// This build, as macOS keeps the permission by: the code signature's
+    /// hash. Every release has one of its own, though they share a
+    /// version number. The version when the hash cannot be read.
+    static var build: String {
+        var code: SecCode?
+        var stat: SecStaticCode?
+        var info: CFDictionary?
+        if SecCodeCopySelf([], &code) == errSecSuccess, let code,
+           SecCodeCopyStaticCode(code, [], &stat) == errSecSuccess, let stat,
+           SecCodeCopySigningInformation(stat, [], &info) == errSecSuccess,
+           let hash = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data {
+            return hash.map { String(format: "%02x", $0) }.joined()
+        }
+        return Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
+
     static func openMicrophoneSettings() {
         let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
         if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
